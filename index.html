@@ -790,6 +790,7 @@ function identify(){
 <option value="Fautea">Fautea</option>
 <option value="Favone">Favone</option>
 <option value="Sari-Solenzara">Sari-Solenzara</option>
+ <option value="Travo">Travo</option>
  <option value="Ghisonaccia">Ghisonaccia</option>
  <option value="Aléria">Aléria</option>
  <option value="Sartène">Sartène</option>
@@ -820,6 +821,7 @@ function saveIdentityV4(){
  if(!rawPhone)return alert("Numéro de téléphone requis.");
  if(!S.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S.email))return alert("Adresse e-mail valide requise.");
  if(!S.city)return alert("Choisissez la commune du bien / site de la mission.");
+ S.sectorRevision="20261212";
  if(S.caller==="OWNER"){S.relaisV21=true;S.relaisLieuType=document.getElementById("relaisLieuType")?.value||"";S.relaisQuote=null;}
  needs();
 }
@@ -868,8 +870,8 @@ function needButton(v,name,goal,tag){
  return `<button class="${cls}" onclick="S.need='${v}';sub()"><span class="missionName">${esc(name)}</span><span class="missionGoal">${esc(goal)}</span></button>`;
 }
 function needs(){
- const coverage=S.caller==="B2B"?"":zoneCoverage();
- const list=S.caller==="B2B"?b2bNeeds:coverage==="DEVIS"?[["SEE","VOIR & DÉCIDER","Observation factuelle — sur devis préalable, sans paiement.","VIEW"],["FOLLOW","SUIVRE L’ÉVOLUTION SUR PLACE","Deux ou trois observations — sur devis préalable, sans paiement.","STANDARD"],["OTHER","Autre demande","À qualifier ; AGIR et CLÉS non proposés hors secteur.","STANDARD"]]:coverage==="À VÉRIFIER"?relaisNeeds.map(([v,n,g,t])=>[v,n,"Secteur à confirmer avant tout tarif ou commande.",t]):relaisNeeds;
+ const coverage=S.caller==="B2B"?"":S.sectorRevision==="20261212"?(relaisLocalMap()[relaisCityKey(S.city)]?"INCLUS":relaisExtendedMap()[relaisCityKey(S.city)]?"EXTENDED":"DEVIS"):zoneCoverage();
+ const list=S.caller==="B2B"?b2bNeeds:coverage==="EXTENDED"?relaisNeeds.filter(x=>["SEE","FOLLOW","OTHER"].includes(x[0])):coverage==="DEVIS"?[["SEE","VOIR & DÉCIDER","Observation factuelle — sur devis préalable, sans paiement.","VIEW"],["FOLLOW","SUIVRE L’ÉVOLUTION SUR PLACE","Deux ou trois observations — sur devis préalable, sans paiement.","STANDARD"],["OTHER","Autre demande","À qualifier ; AGIR et CLÉS non proposés hors secteur.","STANDARD"]]:coverage==="À VÉRIFIER"?relaisNeeds.map(([v,n,g,t])=>[v,n,"Secteur à confirmer avant tout tarif ou commande.",t]):relaisNeeds;
  draw(`<div class="card"><h1>Étape 2 — Pourquoi appelle-t-il ?</h1><div class="operatorOnly">Cliquez sur la phrase qui ressemble le plus à ce que dit le client. Vous pourrez revenir en arrière.</div><div class="choices">${list.map(x=>needButton(...x)).join("")}</div></div>`)
 }
 
@@ -948,7 +950,11 @@ function sub(){
 }
 // PRÉSENCE B2B : secteurs validés au 16/11/2026.
 // Les zones incertaines ne déclenchent ni tarif fixe ni paiement.
-function b2bCoverage(city){
+function b2bCoverage(city,mission=S.result?.mission){
+ if(S.sectorRevision==="20261212"){
+ const k=relaisCityKey(city);if(!k)return "À VÉRIFIER";
+ return relaisLocalMap()[k]||["figari","bonifacio"].includes(k)||(!isB2BLogisticsMission(mission)&&relaisExtendedMap()[k])?"INCLUS":"DEVIS";
+ }
  const x=String(city||"").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();
  const included=["porto vecchio","lecci","sainte lucie de porto vecchio pinarello",
@@ -966,7 +972,11 @@ function isB2BLogisticsMission(mission){
  "GESTES SIMPLES SUR SITE B2B"].includes(String(mission||""));
 }
 function relaisCityKey(city){return String(city||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");}
-function relaisCanonicalCommune(city){
+function relaisLocalMap(){return {"portovecchio":"Porto-Vecchio","lecci":"Lecci","sainteluciedeportovecchiopinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","sainteluciedeportovecchio":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","pinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","tarco":"Tarco"};}
+function relaisExtendedMap(){return {figari:"Figari",bonifacio:"Bonifacio",favone:"Favone",solenzara:"Solenzara",sarisolenzara:"Solenzara",travo:"Travo",ghisonaccia:"Ghisonaccia",aleria:"Aléria"};}
+function relaisCanonicalCommune(city,mission=S.result?.mission){
+ if(S.sectorRevision==="20261212"){const k=relaisCityKey(city);return relaisLocalMap()[k]||((["VOIR RELAIS","SUIVRE"].includes(mission)||(!mission&&["SEE","FOLLOW","DECIDE"].includes(S.need)))?relaisExtendedMap()[k]:"")||"";}
+
  const k=relaisCityKey(city),local={"portovecchio":"Porto-Vecchio","lecci":"Lecci","sainteluciedeportovecchiopinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","sainteluciedeportovecchio":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","saintelucie":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","pinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","tarco":"Tarco"};
  return Object.prototype.hasOwnProperty.call(local,k)?local[k]:"";
 }
@@ -975,14 +985,15 @@ function relaisQuoteDestination(city){
  if(Object.prototype.hasOwnProperty.call(known,k))return {commune:known[k]};
  return {commune:["favone","sartene","propriano"].includes(k)?"Autre commune du Sud de la Corse ou de la côte orientale":"Ailleurs en Corse",commune_exacte:String(city||"").trim()};
 }
-function relaisCoverage(city){
+function relaisCoverage(city,mission=S.result?.mission){
+ if(S.sectorRevision==="20261212")return relaisCanonicalCommune(city,mission)?"INCLUS":relaisCityKey(city)?"DEVIS":"À VÉRIFIER";
  if(relaisCanonicalCommune(city))return "INCLUS";
  if(!relaisCityKey(city)||["sotta","sangavinodicarbini","carbini","levie","zonza","fautea"].includes(relaisCityKey(city)))return "À VÉRIFIER";
  return "DEVIS";
 }
 function relaisApplyArea(r,city=S.city){
  if(r?.contract!=="RELAIS"||!["PROPOSER","PARCOURS SITE OFFICIEL"].includes(r.status))return r;
- const coverage=relaisCoverage(city);
+ const coverage=relaisCoverage(city,r.mission);
  if(coverage==="INCLUS")return r;
  if(coverage==="À VÉRIFIER")return {...r,status:"SECTEUR À CONFIRMER",price:"—"};
  if(["VOIR RELAIS","SUIVRE"].includes(r.mission))return {...r,status:"DEVIS PRÉALABLE",price:"Sur devis",isQuote:true};
@@ -1035,12 +1046,12 @@ function classify(){
  if(S.need==="FOLLOW"&&S.sub==="RECUR")r={status:"HORS PÉRIMÈTRE",mission:"SURVEILLANCE RÉCURRENTE",price:"-",cap:"-",contract:"-",rest:""};
  }
  if(r.status==="PROPOSER"||(S.caller==="B2B"&&r.status==="PARCOURS SITE OFFICIEL")){
-    const coverage=zoneCoverage();
+    const coverage=S.caller==="B2B"?b2bCoverage(S.city,r.mission):zoneCoverage();
     if(S.caller==="B2B"){
       if(coverage==="À VÉRIFIER")r.status="SECTEUR À CONFIRMER";
       else if(coverage!=="INCLUS"){
-        if(isB2BLogisticsMission(r.mission))r.status="HORS PÉRIMÈTRE";
-        else r.status=coverage==="DEVIS"?"DEVIS PRÉALABLE":"ÉTUDE EXCEPTIONNELLE";
+        if(isB2BLogisticsMission(r.mission)){r.status="HORS PÉRIMÈTRE";r.price="—";}
+        else {r.status=coverage==="DEVIS"?"DEVIS PRÉALABLE":"ÉTUDE EXCEPTIONNELLE";r.price="Sur devis";}
       }
     }else{
       r=relaisApplyArea(r);
@@ -1200,7 +1211,7 @@ function missionPhoneScript(){
   const m=S.result?.mission||'';
   if(S.result?.status==='À CLARIFIER') return "Je préfère ne pas vous annoncer une prestation au hasard. Je note votre demande et je vous rappelle pour la qualifier précisément.";
   if(S.result?.status==='HORS PÉRIMÈTRE') return "Ce que vous me demandez ne correspond pas à une mission que CYRNEA peut réaliser. Je préfère ne pas vous induire en erreur.";
-  if(S.result?.status==='DEVIS PRÉALABLE') return "Cette destination nécessite un devis mission et déplacement accepté avant toute commande. Aucun paiement automatique.";
+  if(S.result?.status==='DEVIS PRÉALABLE') return "Cette destination nécessite un devis global accepté avant toute commande. Aucun paiement automatique.";
   if(S.result?.status==='ÉTUDE EXCEPTIONNELLE') return "Cette destination dépasse notre secteur habituel. Étude exceptionnelle possible, sans tarif ni paiement automatique.";
  if(S.result?.status==='SECTEUR À CONFIRMER') return "La commune se situe dans une zone géographique à clarifier entre le site et les conditions contractuelles. Aucun tarif de déplacement ni lien de paiement ne sera présumé avant validation CYRNEA.";
   if(m==='RELAIS SIMPLE') return "Votre besoin correspond à une intervention ponctuelle simple. Le tarif de base est de 109 € TTC, sous réserve du créneau demandé.";
@@ -1282,7 +1293,7 @@ function showResult(){
  <div class="row"><b>Contrat</b><span>${esc(r.contract)}</span></div><div class="row"><b>Lieu d’intervention</b><span>${esc(S.city)}</span></div>
  ${normal||quote||study ? objectSelector() : ""}
  ${needsCahier()?`<div class="warn"><b>Cadrage renforcé requis.</b><br>Avant réservation, cette mission doit disposer d'un brief/cahier des charges écrit précisant l'objectif, les points à éclaircir, les documents et informations à recueillir, les éventuelles questions à poser à des interlocuteurs et la restitution attendue.</div>`:""}
- ${zonePending?`<div class="warn"><b>COMMUNE À VÉRIFIER AVANT TOUT PAIEMENT</b><br>La commune exacte doit être contrôlée avant toute offre. Ne pas communiquer de prix ni de lien de paiement avant qualification géographique.</div><button class="btn ghost" onclick="goHome()">CONSERVER LE DOSSIER</button>`:siteOnly?`<div class="notice"><b>RÉSERVATION EXCLUSIVEMENT SUR LE SITE OFFICIEL</b><br>Pour deux passages, les deux lieux doivent se situer dans le secteur autorisé. Réservation uniquement sur le site officiel ; la PWA ne crée ni référence Tally ni paiement.</div><div class="toolbar"><a class="btn primary" style="text-decoration:none;text-align:center" href="${S.result.contract==="RELAIS"?"https://www.relaisproprietaire.fr/":"https://www.cyrneapresence.fr/?mission=cles"}" target="_blank" rel="noopener noreferrer">OUVRIR LE SITE DE RÉSERVATION</a></div>` : ((quote&&S.caller==="B2B")||study)?`<div class="warn"><b>${study?"DEMANDE EXCEPTIONNELLE":"DEVIS PRÉALABLE"}</b><br>Étude et devis mission + déplacement avant commande. Aucun paiement possible depuis la PWA pour ce lieu.</div>
+ ${zonePending?`<div class="warn"><b>COMMUNE À VÉRIFIER AVANT TOUT PAIEMENT</b><br>La commune exacte doit être contrôlée avant toute offre. Ne pas communiquer de prix ni de lien de paiement avant qualification géographique.</div><button class="btn ghost" onclick="goHome()">CONSERVER LE DOSSIER</button>`:siteOnly?`<div class="notice"><b>RÉSERVATION EXCLUSIVEMENT SUR LE SITE OFFICIEL</b><br>Pour deux passages, les deux lieux doivent se situer dans le secteur autorisé. Réservation uniquement sur le site officiel ; la PWA ne crée ni référence Tally ni paiement.</div><div class="toolbar"><a class="btn primary" style="text-decoration:none;text-align:center" href="${S.result.contract==="RELAIS"?"https://www.relaisproprietaire.fr/":"https://www.cyrneapresence.fr/?mission=cles"}" target="_blank" rel="noopener noreferrer">OUVRIR LE SITE DE RÉSERVATION</a></div>` : ((quote&&S.caller==="B2B")||study)?`<div class="warn"><b>${study?"DEMANDE EXCEPTIONNELLE":"DEVIS PRÉALABLE"}</b><br>Étude et devis global avant commande. Aucun paiement possible depuis la PWA pour ce lieu.</div>
   <button class="btn primary" onclick="if(!saveObject())return;save();alert('Demande conservée. Devis et acceptation à traiter directement, sans paiement PWA.')">CONSERVER LA DEMANDE</button>`
   : quote?`<div class="warn"><b>Secteur hors zone directe.</b><br>Le tarif standard ne vaut pas commande. Un devis doit être établi et accepté avant de poursuivre.</div>
   <div class="field"><label>Montant du devis accepté</label><input id="quotePrice" placeholder="${S.caller==="B2B"?"Ex. 500 € HT":"Ex. 149 € TTC"}"></div>
@@ -2061,12 +2072,16 @@ function bookingPortalKind(){
 }
 function contractRef(){
  const c=S.result?.contract;
+ if(S.sectorRevision==="20261212"&&c==="RELAIS")return "CGV RELAIS PROPRIÉTAIRE V22 CM2C — 12/12/2026";
+ if(S.sectorRevision==="20261212"&&c==="PRÉSENCE ENTREPRISES")return "CGS CYRNEA PRÉSENCE — ENTREPRISES V14 — 12/12/2026";
  if(c==="RELAIS") return "CGV RELAIS PROPRIÉTAIRE V21 CM2C — 28/11/2026";
  if(c==="PRÉSENCE PROPRIÉTAIRES") return "CGV CYRNEA PRÉSENCE — PROPRIÉTAIRES V9 CM2C — 02/11/2026";
  return "CGS CYRNEA PRÉSENCE — ENTREPRISES V13 — 15/11/2026";
 }
 function contractUrl(){
  const c=S.result?.contract;
+ if(S.sectorRevision==="20261212"&&c==="RELAIS")return "https://www.relaisproprietaire.fr/docs/RELAIS_CGV_V22_CM2C_2026-12-12.pdf";
+ if(S.sectorRevision==="20261212"&&c==="PRÉSENCE ENTREPRISES")return "https://www.cyrneapresence.fr/docs/PRESENCE_ENTREPRISES_CGS_V14_2026-12-12.pdf";
  if(c==="RELAIS") return "https://www.relaisproprietaire.fr/docs/RELAIS_CGV_V21_CM2C_2026-11-28.pdf";
  if(c==="PRÉSENCE PROPRIÉTAIRES") return "https://www.cyrneapresence.fr/docs/PRESENCE_PROPRIETAIRES_CGV_V9_CM2C_2026-11-02%20%282%29.pdf";
  return "https://www.cyrneapresence.fr/docs/PRESENCE_ENTREPRISES_CGS_V13_2026-11-15.pdf";
@@ -3756,7 +3771,7 @@ function overrunRule(){
  if(contract==="RELAIS"){
    if(S.relaisV21){
      if(S.result?.isQuote||relaisCoverage(S.city)!=="INCLUS")return {allowed:false,text:"Hors secteur : adaptation uniquement sur proposition écrite acceptée avant exécution."};
-     if(["RELAIS SIMPLE","CLÉS — 2 PASSAGES","RELAIS SIMPLE - APRÈS INTEMPÉRIE","APRÈS INTEMPÉRIE — VÉRIFICATION PRATIQUE"].includes(mission))return {allowed:false,text:"CGV V21 : 30 minutes maximum par passage, aucune prolongation."};
+     if(["RELAIS SIMPLE","CLÉS — 2 PASSAGES","RELAIS SIMPLE - APRÈS INTEMPÉRIE","APRÈS INTEMPÉRIE — VÉRIFICATION PRATIQUE"].includes(mission))return {allowed:false,text:"CGV applicables : 30 minutes maximum par passage, aucune prolongation."};
      if(["RELAIS - AVANT INTEMPÉRIE","AVANT INTEMPÉRIE"].includes(mission))return {allowed:true,unit:40,base:"TTC",max:2,label:"+40 € TTC par tranche de 30 min commencée, maximum 2 tranches, accord exprès préalable"};
    }
    if(mission==="VOIR PRIORITAIRE RELAIS")
