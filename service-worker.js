@@ -1,4 +1,4 @@
-const CACHE='cyrnea-assistant-20261212-secteurs-v22-v14';
+const CACHE='cyrnea-assistant-20261212-secteurs-v22-v14-r2';
 const ASSETS=['./index.html','./terrain-clock.js','./change-inbox.js','./h2-integration.js','./manifest.webmanifest','./icons/icon-192.png'];
 
 self.addEventListener('install',event=>{

@@ -777,25 +777,19 @@ function identify(){
 <div class="field"><label>E-mail</label><input id="e" type="email" placeholder="adresse@exemple.fr"></div>
 <div class="field"><label>Commune du bien / site de la mission</label>
 <select id="city" onchange="toggleOtherCity()">
-<option value="">— Choisir —</option>
+<option value="">— Sélectionnez le lieu de mission —</option>
+<option value="Bonifacio">Bonifacio</option>
+<option value="Figari">Figari</option>
 <option value="Porto-Vecchio">Porto-Vecchio</option>
 <option value="Lecci">Lecci</option>
-<option value="Sotta">Sotta</option>
 <option value="Sainte-Lucie-de-Porto-Vecchio / Pinarello">Sainte-Lucie-de-Porto-Vecchio / Pinarello</option>
 <option value="Tarco">Tarco</option>
- <option value="Figari">Figari</option>
- <option value="Bonifacio">Bonifacio</option>
-<option value="San-Gavino-di-Carbini">San-Gavino-di-Carbini</option>
-<option value="Zonza">Zonza</option>
-<option value="Fautea">Fautea</option>
 <option value="Favone">Favone</option>
 <option value="Sari-Solenzara">Sari-Solenzara</option>
- <option value="Travo">Travo</option>
- <option value="Ghisonaccia">Ghisonaccia</option>
- <option value="Aléria">Aléria</option>
- <option value="Sartène">Sartène</option>
- 
-<option value="__OTHER__">AUTRE SECTEUR — préciser</option>
+<option value="Travo">Travo</option>
+<option value="Ghisonaccia">Ghisonaccia</option>
+<option value="Aléria">Aléria</option>
+<option value="__OTHER__">Ailleurs en Corse — sur devis</option>
 </select>
 <div class="field hidden" id="otherCityWrap" style="margin-top:8px"><label>Autre commune / secteur</label><input id="otherCity" placeholder="Ex. Figari"></div>
 <div class="muted" style="margin-top:4px">Indiquer le lieu où CYRNEA doit intervenir, pas le lieu où se trouve actuellement le client.</div></div>
@@ -973,7 +967,7 @@ function isB2BLogisticsMission(mission){
 }
 function relaisCityKey(city){return String(city||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");}
 function relaisLocalMap(){return {"portovecchio":"Porto-Vecchio","lecci":"Lecci","sainteluciedeportovecchiopinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","sainteluciedeportovecchio":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","pinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","tarco":"Tarco"};}
-function relaisExtendedMap(){return {figari:"Figari",bonifacio:"Bonifacio",favone:"Favone",solenzara:"Solenzara",sarisolenzara:"Solenzara",travo:"Travo",ghisonaccia:"Ghisonaccia",aleria:"Aléria"};}
+function relaisExtendedMap(){return {figari:"Figari",bonifacio:"Bonifacio",favone:"Favone",solenzara:"Sari-Solenzara",sarisolenzara:"Sari-Solenzara",travo:"Travo",ghisonaccia:"Ghisonaccia",aleria:"Aléria"};}
 function relaisCanonicalCommune(city,mission=S.result?.mission){
  if(S.sectorRevision==="20261212"){const k=relaisCityKey(city);return relaisLocalMap()[k]||((["VOIR RELAIS","SUIVRE"].includes(mission)||(!mission&&["SEE","FOLLOW","DECIDE"].includes(S.need)))?relaisExtendedMap()[k]:"")||"";}
 
