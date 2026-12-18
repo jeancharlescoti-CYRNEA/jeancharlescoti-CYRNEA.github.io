@@ -828,16 +828,22 @@ function relais23(){return S.relaisRevision==="20261218" && S.caller!=="B2B" && 
 function relais23Cfg(){return Object.prototype.hasOwnProperty.call(RELAIS23_CATALOG,S.result?.site_type)?RELAIS23_CATALOG[S.result.site_type]:null}
 function relais23Weather(){return relais23()&&S.result?.site_type==="meteo_voir"}
 function relais23Suivre(){return relais23()&&S.result?.site_type==="suivre"}
-function relais23Area(city,mission){const k=relaisCityKey(city);return [...RELAIS23_COMMON,...(["VOIR RELAIS","SUIVRE"].includes(mission)?RELAIS23_EXTENDED:[])].find(x=>relaisCityKey(x)===k)||""}
+function relais23Area(city,mission){
+ const k=relaisCityKey(city);
+ const aliases=["saintelucie","sainteluciedeportovecchio","pinarello"];
+ const canonical=aliases.includes(k)?"sainteluciedeportovecchiopinarello":k;
+ return [...RELAIS23_COMMON,...(["VOIR RELAIS","SUIVRE"].includes(mission)?RELAIS23_EXTENDED:[])].find(x=>relaisCityKey(x)===canonical)||"";
+}
 function relais23CityOptions(){return '<option value="">— Sélectionnez le lieu de mission —</option>'+RELAIS23_CITIES.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("")+'<option value="__OTHER__">Ailleurs en Corse — hors secteur RELAIS</option>'}
 function refreshIdentityCityOptions(){const city=document.getElementById("city");if(!city)return;const value=city.value;city.innerHTML=document.getElementById("c")?.value==="B2B"?RELAIS23_B2B_CITY_OPTIONS:relais23CityOptions();if(Array.from(city.options).some(o=>o.value===value))city.value=value;toggleOtherCity()}
 function relais23Needs(){
  const local=!!relais23Area(S.city,"RELAIS"),extended=!!relais23Area(S.city,"VOIR RELAIS");
  if(!extended)return draw('<div class="card"><h1>Hors secteur RELAIS</h1><div class="stop">Aucune mission ni réservation payable à cette destination.</div><button class="btn ghost" onclick="identify()">REVOIR LA COMMUNE</button></div>');
- const list=[["SEE","VOIR & DÉCIDER","Observer et documenter une situation — 199 € TTC","VIEW"],["WEATHER","OBSERVATIONS & VÉRIFICATIONS APRÈS UNE INTEMPÉRIE","Observation documentée, gestes simples convenus si réalisables en sécurité — 199 € TTC","VIEW"],["FOLLOW","SUIVRE","Deux passages : 1 h puis 30 min maximum — 299 € TTC","STANDARD"],["ART","Un artisan, professionnel ou expert doit intervenir",local?"Présence 109 / 149 € TTC ou observation 199 € TTC":"Observation après intervention — 199 € TTC","STANDARD"],["DEL","Un livreur, installateur ou dépanneur doit intervenir",local?"Présence 109 / 149 € TTC ou observation 199 € TTC":"Observation après intervention — 199 € TTC","STANDARD"],["OTHER","Autre demande","À qualifier, sans tarif ni paiement automatique.","STANDARD"]];
+ const list=[["SEE","VOIR & DÉCIDER","Observer et documenter une situation — 199 € TTC","VIEW"],["WEATHER","OBSERVATIONS & VÉRIFICATIONS APRÈS UNE INTEMPÉRIE","Observation documentée, gestes simples convenus si réalisables en sécurité — 199 € TTC","VIEW"],["FOLLOW","SUIVRE","Deux passages : 1 h puis 30 min maximum — 299 € TTC","STANDARD"],["ART","Un artisan, professionnel ou expert doit intervenir",local?"Présence 109 / 149 € TTC ou observation 199 € TTC":"Observation après intervention — 199 € TTC","STANDARD"],["DEL","Un livreur, installateur ou dépanneur doit intervenir",local?"Présence 109 / 149 € TTC ou observation 199 € TTC":"Observation après intervention — 199 € TTC","STANDARD"],["KEY_INFO","Clés, badges ou télécommandes","Modalité d’accès à une mission, non facturée séparément (CGV V23).","STANDARD"],["OTHER","Autre demande","À qualifier, sans tarif ni paiement automatique.","STANDARD"]];
  return draw('<div class="card"><h1>Étape 2 — Pourquoi appelle-t-il ?</h1><div class="choices">'+list.map(x=>needButton(...x)).join("")+'</div></div>');
 }
 function relais23Sub(){
+ if(S.need==="KEY_INFO")return draw('<div class="card"><h1>Clés et accès à une mission</h1><div class="notice">La remise, récupération et restitution des clés sont des modalités accessoires à la mission convenue. La transmission déjà comprise ne donne lieu à aucun prix séparé. Aucun service autonome de clés dans les CGV V23.</div><button class="btn primary" onclick="needs()">CHOISIR LA MISSION PRINCIPALE</button></div>');
  if(S.need==="SEE"){S.sub="VISIBLE";return classify()}
  if(S.need==="WEATHER"){S.sub="AFTER_OBS";return classify()}
  if(S.need==="FOLLOW"){S.sub="TWO";return classify()}
@@ -2685,8 +2691,8 @@ function accessAllowed(){
  if(p.mode==="NONE")return false;
  if(p.mode==="POST"&&!p.keysAvailableBefore)return false;
  if(isKeyMission()&&S.sub==="GIVE"&&(!p.keyOrigin||(p.keyOrigin==="POST"&&!p.keysAvailableBefore)))return false;
- if(["ART","DEL","OPEN"].includes(S.need)&&p.mode==="OUTSIDE")return false;
- if(["ART","DEL"].includes(S.need)&&S.result.contract==="RELAIS"&&(!p.exact||(S.sub==="ACCESS"&&p.duration!=="SHORT")||(S.sub==="STAY"&&!["SHORT","HOUR"].includes(p.duration))))return false;
+ if(["ART","DEL","OPEN"].includes(S.need)&&p.mode==="OUTSIDE"&&!(relais23()&&S.result.mission==="VOIR RELAIS"))return false;
+ if(["ART","DEL"].includes(S.need)&&S.result.contract==="RELAIS"&&!(relais23()&&S.result.mission==="VOIR RELAIS")&&(!p.exact||(S.sub==="ACCESS"&&p.duration!=="SHORT")||(S.sub==="STAY"&&!["SHORT","HOUR"].includes(p.duration))))return false;
  if(["LOCAL","PERSON","KEY"].includes(p.mode)&&!p.contact)return false;
  if(hasKeyCustody()&&(!p.returnMode||!p.returnDetail))return false;
  return true;
@@ -2711,7 +2717,7 @@ function accessIntake(){
  ${opt("OUTSIDE","Mission extérieure sans entrée nécessaire",p.mode||"BOX")}
  ${opt("NONE","Aucune solution d’accès",p.mode||"BOX")}</select></div>`}
  <div class="field"><label>Contact local / personne qui remettra ou récupérera les clés (si applicable)</label><input id="accContact" placeholder="Nom — téléphone — rendez-vous précis" value="${esc(p.contact||"")}"></div>
- ${S.result.contract==="RELAIS"&&["ART","DEL"].includes(S.need)?`<label class="check"><input type="checkbox" id="accExact" ${p.exact?"checked":""}><span>Rendez-vous à heure précise (pas de plage d’arrivée de plusieurs heures)</span></label><div class="field"><label>Durée totale, fermeture comprise</label><select id="accDuration">${opt("","À qualifier",p.duration||"")}${opt("SHORT","Très courte, environ 30 minutes",p.duration||"")}${opt("HOUR","Jusqu’à 1 heure",p.duration||"")}${opt("LONG","Plus longue ou indéterminée",p.duration||"")}</select></div>`:""}
+ ${S.result.contract==="RELAIS"&&["ART","DEL"].includes(S.need)&&!(relais23()&&S.result.mission==="VOIR RELAIS")?`<label class="check"><input type="checkbox" id="accExact" ${p.exact?"checked":""}><span>Rendez-vous à heure précise (pas de plage d’arrivée de plusieurs heures)</span></label><div class="field"><label>Durée totale, fermeture comprise</label><select id="accDuration">${opt("","À qualifier",p.duration||"")}${opt("SHORT","Très courte, environ 30 minutes",p.duration||"")}${opt("HOUR","Jusqu’à 1 heure",p.duration||"")}${opt("LONG","Plus longue ou indéterminée",p.duration||"")}</select></div>`:""}
  <div class="field"><label>Destination finale des clés, si des clés sont confiées</label><select id="accReturn">
  ${opt("","Aucune clé confiée / à sélectionner",p.returnMode||"")}
  ${opt("PERSON","Rendre à la personne désignée",p.returnMode||"")}
@@ -4077,14 +4083,19 @@ function markOverrunPaid(){
 }
 
 function extraMomentRule(){
- if(relais23Suivre())return Number(S.passage)===2?{unit:99,base:"TTC",name:"observation ciblée"}:null;
+ if(relais23Suivre())return Number(S.passage)===2&&S.paymentStatus!=="REFUNDED"&&S.departureAt&&(S.stage!=="ARCHIVE"||S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE")?{unit:99,base:"TTC",name:"observation ciblée"}:null;
  const m=baseMissionName(S.result?.mission||"");
  if(m==="SUIVRE") return S.result?.passages===2 && Number(S.passage)===2 ? {unit:200,base:"TTC",name:"observation"} : null;
  if(m==="CONTINUITÉ PROJET") return {unit:420,base:"HT",name:"jalon"};
  return null;
 }
 function extraMomentInfo(){
- if(relais23Suivre())return draw('<div class="card"><h1>Passage supplémentaire ciblé</h1><div class="notice">99 € TTC, 30 minutes maximum, même situation et même lieu. Accord distinct préalable ; aucun paiement automatique ni modification de la commande initiale.</div><button class="btn ghost" onclick="restitution()">RETOUR</button></div>');
+ if(relais23Suivre()){
+   if(!extraMomentRule()||S.paymentStatus==="REFUNDED")return;
+   const archived=S.stage==="ARCHIVE";
+   if(!archived&&!saveReportAnswers())return;
+   return draw('<div class="card"><h1>Passage supplémentaire ciblé</h1><div class="row"><b>Commande initiale</b><span>'+esc(S.missionId||"À renseigner")+'</span></div><div class="notice">99 € TTC par passage de 30 minutes maximum, même situation et même lieu. Trois passages au total : 398 € TTC. Accords distincts pour les compléments suivants.</div><div class="todo"><b>À convenir directement avec le client</b>Vérifier la référence initiale, les points à observer, les droits d’accès, le secteur et la disponibilité ; obtenir l’accord exprès sur le prix et le règlement avant intervention. Aucun paiement automatique ni modification de la commande initiale.</div><button class="btn ghost" onclick="'+(archived?'backStep()':'restitution()')+'">RETOUR</button></div>');
+ }
  const r=extraMomentRule();
  if(!r)return;
  const next=S.passage+1;
@@ -4333,7 +4344,7 @@ function confirmArchiveSaved(){
  if(!document.getElementById("archiveVerified")?.checked)return alert("Vérifiez la sauvegarde réelle du ZIP dans Fichiers / iCloud.");
  S.archiveVerifiedAt=nowStamp();S.archiveVerifiedBy="ATTESTATION_OPERATEUR";save();archive();
 }
-function relaisArchivedObservationNote(){if(relais23()&&S.result?.contract==="RELAIS"){return S.result.mission==="VOIR RELAIS"&&S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE"&&S.paymentStatus!=="REFUNDED"?'<div class="notice"><b>OBSERVATION COMPLÉMENTAIRE</b><br>Contacter RELAIS pour un tarif adapté avant accord distinct ; aucun supplément automatique.</div>':"";}if(!S.relaisV21||S.result?.contract!=="RELAIS"||S.result.mission!=="VOIR RELAIS"||S.finalStatus!=="MISSION RÉALISÉE ET CLÔTURÉE"||S.paymentStatus==="REFUNDED")return "";return S.result.isQuote||relaisCoverage(S.city)!=="INCLUS"?'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES</b><br>Sur devis préalable pour la même situation et le même lieu, en tenant compte des passages déjà réalisés et réglés. Aucun paiement automatique.</div>':'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES — MÊME SITUATION ET MÊME LIEU</b><br>Une observation : +230 € TTC (cumul 490 €). Deux observations : +430 € TTC (cumul 690 €). Accord et paiement distincts à vérifier avant toute nouvelle intervention ; aucun lien de paiement automatique pour ces compléments.</div>';}
+function relaisArchivedObservationNote(){if(relais23()&&S.result?.contract==="RELAIS"){if(relais23Suivre()&&extraMomentRule())return '<div class="notice"><b>PASSAGES SUPPLÉMENTAIRES SUIVRE</b><br>99 € TTC chacun, 30 minutes maximum, même situation et même lieu. Accord distinct préalable.<br><button class="btn ghost" onclick="extraMomentInfo()">PRÉPARER UN COMPLÉMENT</button></div>';return S.result.mission==="VOIR RELAIS"&&S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE"&&S.paymentStatus!=="REFUNDED"?'<div class="notice"><b>OBSERVATION COMPLÉMENTAIRE</b><br>Contacter RELAIS pour un tarif adapté avant accord distinct ; aucun supplément automatique.</div>':"";}if(!S.relaisV21||S.result?.contract!=="RELAIS"||S.result.mission!=="VOIR RELAIS"||S.finalStatus!=="MISSION RÉALISÉE ET CLÔTURÉE"||S.paymentStatus==="REFUNDED")return "";return S.result.isQuote||relaisCoverage(S.city)!=="INCLUS"?'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES</b><br>Sur devis préalable pour la même situation et le même lieu, en tenant compte des passages déjà réalisés et réglés. Aucun paiement automatique.</div>':'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES — MÊME SITUATION ET MÊME LIEU</b><br>Une observation : +230 € TTC (cumul 490 €). Deux observations : +430 € TTC (cumul 690 €). Accord et paiement distincts à vérifier avant toute nouvelle intervention ; aucun lien de paiement automatique pour ces compléments.</div>';}
 function archive(){if(S.paymentStatus!=="REFUNDED"&&!S.archiveVerifiedAt)return alert("Sauvegarde documentaire non attestée : archivage bloqué.");if(S.paymentStatus!=="REFUNDED"&&!S.restitutionSentAt)return alert("Restitution non attestée : archivage bloqué.");if(S.result?.multi&&S.paymentStatus!=="REFUNDED"&&Number(S.passage||1)<plannedPassageCount())return alert("⛔ Archiver uniquement après le dernier passage inclus.");if(S.overrun?.accepted&&S.overrun.paymentStatus!=="PAID")return alert("⛔ Archivage bloqué : supplément de prolongation non réglé.");if(!keysFullyReturned() && !(!S.keyCustody?.receivedAt && (S.paymentStatus==="REFUNDED" || String(S.finalStatus||"").startsWith("MISSION IMPOSSIBLE"))))return alert("⛔ Archive bloquée : clés reçues non restituées.");recordPassageSnapshot();setStage("ARCHIVE");save();const archivedId=activeMissionKey(S);if(archivedId){writeDeletedIds(loadDeletedIds().filter(x=>x!==archivedId));if(getSyncKey())syncCentralMissions({silent:true}).catch(()=>{})}const refunded=S.paymentStatus==="REFUNDED";draw(`<div class="card"><h1>${refunded?"Dossier remboursé et archivé":"Mission archivée"}</h1><div class="row"><b>Référence</b><span>${esc(S.missionId)}</span></div><div class="row"><b>Mission</b><span>${esc(b2bCommercialMissionName(S.result.mission))}</span></div><div class="row"><b>Statut</b><span>${esc(S.finalStatus)}</span></div>${S.overrun?.accepted?`<div class="row"><b>Prolongation</b><span>${esc(String(S.overrun.total))} € ${esc(S.overrun.base)} — ${esc(S.overrun.paymentStatus==="PAID"?"RÉGLÉ":"À SUIVRE")}</span></div>`:""}<div class="row"><b>Archive cible</b><span>iCloud Drive / CYRNEA / MISSIONS / ${esc(S.result.contract==="RELAIS"?"RELAIS":"PRÉSENCE")} / ${esc(S.missionId)}</span></div><div class="notice">${refunded?"Dossier arrêté après remboursement. Aucun départ terrain ne doit être effectué.":"Mission terminée : appel → préparation → terrain → restitution → clôture."}<br><br><b>Archivage :</b> la mission clôturée reste conservée dans la base centrale CYRNEA et n’apparaît plus dans les missions actives. L’archive iCloud reste le stockage documentaire de fond.</div>${relaisArchivedObservationNote()}<div class="toolbar"><button id="archiveExportBtn" class="btn primary" onclick="exportMissionArchive()">EXPORTER LE DOSSIER → FICHIERS / iCLOUD</button><button class="btn ghost" onclick="newMission()">NOUVELLE MISSION</button></div></div>`)}
 function recoverNewerStageViewState(){
  const baseId=activeMissionKey(S);
