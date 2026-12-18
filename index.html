@@ -3300,7 +3300,7 @@ function showMissionDoc(kind){
     body=`<div class="row"><b>Modèle</b><span>${esc(p.rest)}</span></div>
       <div class="row"><b>Faits / actions terrain</b><span>${esc(S.facts||"Pas encore renseignés")}</span></div>
       <div class="row"><b>Incident / limite</b><span>${esc(S.incident||"Pas encore renseigné")}</span></div>
-      <div class="notice">La restitution est préparée depuis les données terrain dans la PWA. L’export disponible est un dossier ZIP, et non un PDF créé automatiquement.</div>`;
+      <div class="notice">La restitution est préparée depuis les données terrain dans la PWA. ${relais23()?"Le compte rendu PDF est disponible avec le dossier ZIP.":"L’export disponible est un dossier ZIP, et non un PDF créé automatiquement."}</div>`;
   }
   draw(`<div class="card"><h1>${kind==="fiche"?"Fiche mission":kind==="support"?"Documents / photos":"Restitution"}</h1>
     ${body}
@@ -3574,6 +3574,7 @@ function missionArchiveText(){
    "Incident / limite : "+(S.incident||"Aucun"),
    "Restitution transmise (déclaration opérateur) : "+(S.restitutionSentAt||"Non attestée"),
    "Contrôle paiement initial : "+(S.paymentEvidence?.reference||"Non attesté localement"),
+   ...(relais23()?["Référence réservation : "+(S.tallyReference||"-"),"Tarif de la commande : "+(S.result?.price||"-"),"Paiement (statut local) : "+(S.paymentStatus||"-"),"Preuve financière : "+(S.paymentEvidence?.method||"-"),"Confirmation humaine : "+(S.decisionStatus||"-"),"CGV : V23 CM2C — 18/12/2026"]:[]),
    "Contrôle remboursement : "+(S.refundEvidence?.reference||"-"),
    "Historique terrain :",
    ...(Array.isArray(S.passageHistory)?S.passageHistory:[]).flatMap(p=>[
@@ -3597,6 +3598,22 @@ async function exportMissionArchive(){
  try{
    const enc=new TextEncoder();
    const entries=[];
+   if(relais23()){
+     if(S.stage!=="ARCHIVE"){S.archiveExportAttemptAt="";S.archiveVerifiedAt="";S.relaisArchiveSignature="";save();}
+     // La dernière restitution doit figurer dans le ZIP AVANT la clôture.
+     if(S.stage!=="ARCHIVE"&&S.arrivalAt&&S.departureAt){
+       S.passageHistory=(S.passageHistory||[]).filter(p=>Number(p.passage)!==Number(S.passage||1));
+       recordPassageSnapshot();save();
+     }
+     if(S.paymentStatus!=="REFUNDED"&&S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE"){
+       const expected=S.result?.multi?plannedPassageCount():1;
+       for(let i=1;i<=expected;i++){
+         const p=(S.passageHistory||[]).find(x=>Number(x.passage)===i);
+         if(!p?.arrivalAt||!p?.departureAt||!p.reportAnswers?.length||p.reportAnswers.some(x=>!x.answer))throw Error("Historique / restitution incomplet : passage "+i);
+       }
+     }
+     entries.push({name:"COMPTE_RENDU_CLIENT.pdf",data:new Uint8Array(await relaisReportPdf(clientReportText()).arrayBuffer())});
+   }
    entries.push({name:"DOSSIER_MISSION.txt",data:enc.encode(missionArchiveText())});
     entries.push({name:"COMPTE_RENDU_CLIENT.txt",data:enc.encode(clientReportText())});
     (S.passageHistory||[]).forEach(p=>{if(p.reportAnswers?.length){const lines=["PASSAGE "+p.passage,"Arrivée : "+p.arrivalAt,"Départ : "+p.departureAt,"Faits : "+p.facts,"Incident : "+p.incident,...p.reportAnswers.map(x=>x.question+" : "+x.answer)];entries.push({name:"RESTITUTIONS/PASSAGE_"+String(p.passage).padStart(2,"0")+".txt",data:enc.encode(lines.join("\n"))});}});
@@ -3607,27 +3624,32 @@ async function exportMissionArchive(){
    const expectedNames=[...(Array.isArray(S.terrainMedia)?S.terrainMedia:[]),
      ...(Array.isArray(S.passageHistory)?S.passageHistory.flatMap(p=>Array.isArray(p.media)?p.media:[]):[])];
    const actualNames=new Set(media.map(m=>String(m.name||"")));
-   const missing=[...new Set(expectedNames.map(String))].filter(n=>n&&!actualNames.has(n));
+   const missing=relais23()?[...(S.passageHistory||[]).flatMap(p=>(p.media||[]).map(name=>({passage:Number(p.passage),name:String(name)}))),...(S.terrainMedia||[]).map(name=>({passage:Number(S.passage||1),name:String(name)}))]
+     .filter(x=>!media.some(m=>Number(m.passage||1)===x.passage&&m.name===x.name&&m.blob?.size>0&&(m.size==null||Number(m.size)===m.blob.size))).map(x=>"passage "+x.passage+" : "+x.name):
+     [...new Set(expectedNames.map(String))].filter(n=>n&&!actualNames.has(n));
    if(missing.length)throw new Error("Pièces terrain manquantes sur cet appareil : "+missing.join(", ")+
      ". Ouvrez la PWA sur l'appareil ayant conservé ces fichiers avant d'exporter.");
-   const used=new Map();
+   const used=new Map(),usedPaths=new Set();
    for(const r of media){
-     let base=String(r.name||"fichier");
-     const count=used.get(base)||0;
-     used.set(base,count+1);
+     let base=relais23()?String(r.name||"fichier").replace(/[\\/:*?"<>|]+/g,"_").replace(/^\.+/,"_"):String(r.name||"fichier");
+     const nameKey=relais23()?String(r.passage||1)+"::"+base:base;
+     const count=used.get(nameKey)||0;
+     used.set(nameKey,count+1);
      if(count){
        const dot=base.lastIndexOf(".");
        base=dot>0?base.slice(0,dot)+"_"+(count+1)+base.slice(dot):base+"_"+(count+1);
      }
      const passage=String(r.passage||1).padStart(2,"0");
+     const prefix="MEDIA/PASSAGE_"+passage+"/";
+     if(relais23()){const original=base;let suffix=1;while(usedPaths.has(prefix+base)){const dot=original.lastIndexOf(".");base=dot>0?original.slice(0,dot)+"_"+(++suffix)+original.slice(dot):original+"_"+(++suffix);}usedPaths.add(prefix+base);}
      const ab=await r.blob.arrayBuffer();
-     entries.push({name:"MEDIA/PASSAGE_"+passage+"/"+base,data:new Uint8Array(ab)});
+     entries.push({name:prefix+base,data:new Uint8Array(ab)});
    }
    const zip=await makeStoredZip(entries);
    if(!zip?.size)throw new Error("ZIP vide ou non généré");
    const filename=safeArchiveName(S.missionId)+".zip";
    const file=new File([zip],filename,{type:"application/zip"});
-   S.archiveExportAttemptAt=nowStamp();S.archiveVerifiedAt="";save();
+   if(!relais23()){S.archiveExportAttemptAt=nowStamp();S.archiveVerifiedAt="";save();}
    if(navigator.canShare && navigator.share && navigator.canShare({files:[file]})){
      await navigator.share({
        files:[file],
@@ -3641,6 +3663,7 @@ async function exportMissionArchive(){
      setTimeout(()=>URL.revokeObjectURL(url),30000);
      alert("Le dossier ZIP a été préparé. Enregistrez-le dans iCloud Drive / CYRNEA / MISSIONS / "+(S.result?.contract==="RELAIS"?"RELAIS":"PRÉSENCE")+".");
    }
+   if(relais23()&&S.stage!=="ARCHIVE"){S.archiveExportAttemptAt=nowStamp();S.relaisArchiveSignature=relaisFinalArchiveSignature();save();}
  }catch(e){
    if(e?.name!=="AbortError")alert("Export impossible : "+String(e?.message||e));
  }finally{
@@ -4244,17 +4267,53 @@ function clientReportText(){
  "Arrivée : "+(S.arrivalAt||"-"),"Départ : "+(S.departureAt||"-"),
  "","FAITS ET ACTIONS",S.facts||"-","","RESTITUTION SPÉCIFIQUE"];
  (S.reportAnswers||[]).forEach(x=>lines.push(x.question+" : "+x.answer));
- if(S.passageHistory?.length){lines.push("","PASSAGES ANTÉRIEURS");S.passageHistory.filter(p=>Number(p.passage)!==Number(S.passage)).forEach(p=>{lines.push("Passage "+p.passage+" — "+(p.date||"-")+" "+(p.slot||""),"Arrivée : "+(p.arrivalAt||"-")+" / Départ : "+(p.departureAt||"-"),"Faits : "+(p.facts||"-"),"Incident : "+(p.incident||"-"));(p.reportAnswers||[]).forEach(x=>lines.push(x.question+" : "+x.answer));});}
+ if(S.passageHistory?.length){lines.push("","PASSAGES ANTÉRIEURS");S.passageHistory.filter(p=>Number(p.passage)!==Number(S.passage)).forEach(p=>{lines.push("Passage "+p.passage+" — "+(p.date||"-")+" "+(p.slot||""),"Arrivée : "+(p.arrivalAt||"-")+" / Départ : "+(p.departureAt||"-"),"Faits : "+(p.facts||"-"),"Incident : "+(p.incident||"-"));if(relais23())lines.push("Pièces du passage : "+((p.media||[]).join(" ; ")||"Aucune"));(p.reportAnswers||[]).forEach(x=>lines.push(x.question+" : "+x.answer));});}
  lines.push("","INCIDENTS / LIMITES",S.incident||"Aucun",
  "","PIÈCES RÉFÉRENCÉES",...(S.terrainMedia?.length?S.terrainMedia:["Aucune"]),
  "","Restitution factuelle uniquement : ni diagnostic, ni réception de travaux, ni décision pour le client.");
  return lines.join("\n");
 }
+/* RELAIS V23 — PDF autonome, sans dépendance ni service externe. */
+function relaisReportPdf(text){
+ const cp1252={"€":128,"‘":145,"’":146,"“":147,"”":148,"–":150,"—":151,"…":133,"œ":156,"Œ":140,"Š":138,"š":154,"Ÿ":159};
+ const escapePdf=t=>Array.from(t.normalize("NFC")).map(c=>{
+   const n=cp1252[c]??c.codePointAt(0);
+   if(n<32||n>255)return "?";
+   return n<127&&!["(",")","\\"].includes(c)?c:"\\"+n.toString(8).padStart(3,"0");
+ }).join("");
+ const lines=[];
+ for(const raw of String(text).replace(/\r/g,"").split("\n")){
+   const words=raw.split(/\s+/);let line="";
+   for(let word of words){
+     if(line&&line.length+word.length+1>86){lines.push(line);line="";}
+     while(word.length>86){lines.push(word.slice(0,86));word=word.slice(86);}
+     line+=(line?" ":"")+word;
+   }
+   lines.push(line);
+ }
+ const pages=[];for(let i=0;i<lines.length;i+=48)pages.push(lines.slice(i,i+48));
+ const objects=["<< /Type /Catalog /Pages 2 0 R >>",
+   "<< /Type /Pages /Count "+pages.length+" /Kids ["+pages.map((_,i)=>(4+2*i)+" 0 R").join(" ")+"] >>",
+   "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"];
+ pages.forEach((ls,i)=>{
+   const stream="BT /F1 9 Tf 48 790 Td 14 TL\n"+ls.map(l=>"("+escapePdf(l)+") Tj T*").join("\n")+"\nET\nBT /F1 9 Tf 48 32 Td (Page "+(i+1)+" / "+pages.length+") Tj ET\n";
+   objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents "+(5+2*i)+" 0 R >>",
+   "<< /Length "+stream.length+" >>\nstream\n"+stream+"endstream");
+ });
+ let out="%PDF-1.4\n";const offsets=[0];
+ objects.forEach((o,i)=>{offsets.push(out.length);out+=(i+1)+" 0 obj\n"+o+"\nendobj\n";});
+ const xref=out.length;
+ out+="xref\n0 "+offsets.length+"\n0000000000 65535 f \n"+offsets.slice(1).map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+offsets.length+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
+ return new Blob([out],{type:"application/pdf"});
+}
+function relaisFinalArchiveSignature(){
+ return JSON.stringify([S.missionId,S.tallyReference,S.result,S.obj,S.city,S.prep,S.date,S.slot,S.multiSlots,S.finalStatus,S.paymentStatus,S.paymentEvidence,S.decisionStatus,S.restitutionSentAt,S.arrivalAt,S.departureAt,S.facts,S.incident,S.reportAnswers,S.passageHistory,S.terrainMedia,S.accessPlan,S.keyCustody,S.overrun]);
+}
 function downloadClientReport(){
  if(!saveReportAnswers())return;
- const blob=new Blob([clientReportText()],{type:"text/plain;charset=utf-8"});
+ const blob=relais23()?relaisReportPdf(clientReportText()):new Blob([clientReportText()],{type:"text/plain;charset=utf-8"});
  const a=document.createElement("a"),u=URL.createObjectURL(blob);
- a.href=u;a.download=safeArchiveName(S.missionId)+"_COMPTE_RENDU_CLIENT.txt";
+ a.href=u;a.download=safeArchiveName(S.missionId)+"_COMPTE_RENDU_CLIENT"+(relais23()?".pdf":".txt");
  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
  S.clientReportPreparedAt=nowStamp();S.clientReportSignature=JSON.stringify(S.reportAnswers);save();
 }
@@ -4273,7 +4332,7 @@ function restitution(){
  <div class="row"><b>Accord client</b><span>${esc(S.overrun.agreementMethod==="SMS"?"SMS reçu":"Accord téléphonique")} — ${esc(S.overrun.agreementAt||"-")}</span></div>
  <div class="row"><b>Supplément</b><span>${esc(S.overrun.paymentStatus==="PAID"?"RÉGLÉ":S.overrun.paymentStatus==="PENDING"?"À ENCAISSER":"À VÉRIFIER")}</span></div>`:""}
  <div class="row"><b>Médias / preuves</b><span>${S.terrainMedia.length?esc(S.terrainMedia.join(" • ")):"AUCUN FICHIER AJOUTÉ"}</span></div>
- <div class="neutral"><b>COMPLÉMENTS AU COMPTE RENDU</b><div class="muted">Saisissez uniquement les précisions non présentes dans les faits terrain. Si aucun complément n’est nécessaire, indiquez « Aucun complément » ; ne répétez pas les coches.</div>${reportQuestions().map((q,i)=>`<div class="field"><label>${esc(q)}</label><textarea id="reportAnswer${i}">${esc(S.reportAnswers?.[i]?.question===q?S.reportAnswers[i].answer:"")}</textarea></div>`).join("")}</div><button class="btn ghost" onclick="downloadClientReport()">TÉLÉCHARGER LE COMPTE RENDU CLIENT (.TXT)</button><div class="notice">Vérifier les pièces avant envoi. Le compte rendu client est distinct de l'archive interne.</div>
+ <div class="neutral"><b>COMPLÉMENTS AU COMPTE RENDU</b><div class="muted">Saisissez uniquement les précisions non présentes dans les faits terrain. Si aucun complément n’est nécessaire, indiquez « Aucun complément » ; ne répétez pas les coches.</div>${reportQuestions().map((q,i)=>`<div class="field"><label>${esc(q)}</label><textarea id="reportAnswer${i}">${esc(S.reportAnswers?.[i]?.question===q?S.reportAnswers[i].answer:"")}</textarea></div>`).join("")}</div><button class="btn ghost" onclick="downloadClientReport()">TÉLÉCHARGER LE COMPTE RENDU CLIENT (${relais23()?".PDF":".TXT"})</button><div class="notice">Vérifier les pièces avant envoi. Le compte rendu client est distinct de l'archive interne.</div>
  ${interim
    ? `<button class="btn primary" onclick="continueMultiAfterRestitution()">ENREGISTRER L’INTERMÉDIAIRE ET PRÉPARER LE PASSAGE ${S.passage+1}</button>`
    : `<button class="btn primary" onclick="closeMission()">VALIDER LA RESTITUTION FINALE</button>${extraMomentRule()&&!interim?`<button class="btn ghost" onclick="extraMomentInfo()" style="margin-top:10px">${S.result?.mission==="SUIVRE"?(relais23Suivre()?"PASSAGE SUPPLÉMENTAIRE (+99 € TTC)":S.result.contract==="RELAIS"&&S.relaisV21&&(S.result.isQuote||relaisCoverage(S.city)!=="INCLUS")?"OBSERVATION COMPLÉMENTAIRE — SUR DEVIS":"3e OBSERVATION FACULTATIVE (+200 €)"):"PASSAGE B2B SUPPLÉMENTAIRE À REQUALIFIER"}</button>`:""}`}
@@ -4332,6 +4391,7 @@ function finalizeArchive(){
  if(S.overrun?.accepted && S.overrun.paymentStatus!=="PAID"){
    return alert("Supplément de prolongation non réglé. La mission ne peut pas être archivée définitivement tant que le paiement n’est pas confirmé.");
  }
+ if(relais23()){S.archiveExportAttemptAt="";S.archiveVerifiedAt="";S.relaisArchiveSignature="";}
  S.restitutionSentAt=nowStamp();
  S.restitutionProofMode="ATTESTATION_OPERATEUR";
  S.finalStatus=document.getElementById("fs")?.value||S.finalStatus||"MISSION CLÔTURÉE";
@@ -4342,6 +4402,7 @@ function prepareArchiveBeforeClosure(){
 }
 function confirmArchiveSaved(){
  if(!S.archiveExportAttemptAt)return alert("Export ZIP non préparé : lancez l’export.");
+ if(relais23()&&S.relaisArchiveSignature!==relaisFinalArchiveSignature())return alert("Dossier modifié depuis l’export : exportez à nouveau le ZIP.");
  if(!document.getElementById("archiveVerified")?.checked)return alert("Vérifiez la sauvegarde réelle du ZIP dans Fichiers / iCloud.");
  S.archiveVerifiedAt=nowStamp();S.archiveVerifiedBy="ATTESTATION_OPERATEUR";save();archive();
 }
