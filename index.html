@@ -777,19 +777,7 @@ function identify(){
 <div class="field"><label>E-mail</label><input id="e" type="email" placeholder="adresse@exemple.fr"></div>
 <div class="field"><label>Commune du bien / site de la mission</label>
 <select id="city" onchange="toggleOtherCity()">
-<option value="">— Sélectionnez le lieu de mission —</option>
-<option value="Bonifacio">Bonifacio</option>
-<option value="Figari">Figari</option>
-<option value="Porto-Vecchio">Porto-Vecchio</option>
-<option value="Lecci">Lecci</option>
-<option value="Sainte-Lucie-de-Porto-Vecchio / Pinarello">Sainte-Lucie-de-Porto-Vecchio / Pinarello</option>
-<option value="Tarco">Tarco</option>
-<option value="Favone">Favone</option>
-<option value="Sari-Solenzara">Sari-Solenzara</option>
-<option value="Travo">Travo</option>
-<option value="Ghisonaccia">Ghisonaccia</option>
-<option value="Aléria">Aléria</option>
-<option value="__OTHER__">Ailleurs en Corse — sur devis</option>
+${relais23CityOptions()}
 </select>
 <div class="field hidden" id="otherCityWrap" style="margin-top:8px"><label>Autre commune / secteur</label><input id="otherCity" placeholder="Ex. Figari"></div>
 <div class="muted" style="margin-top:4px">Indiquer le lieu où CYRNEA doit intervenir, pas le lieu où se trouve actuellement le client.</div></div>
@@ -797,7 +785,7 @@ function identify(){
  <div class="toolbar"><button class="btn primary" onclick="saveIdentityV4()">CONTINUER</button></div></div>`);
  setTimeout(()=>{const c=document.getElementById("phoneCountry");if(c)c.value=S.callbackPhoneCountry||"+33";refreshPhoneFormat()},0);
 }
-function toggleRelaisLieuType(){const w=document.getElementById("relaisLieuTypeWrap");if(w)w.classList.toggle("hidden",document.getElementById("c")?.value!=="OWNER");}
+function toggleRelaisLieuType(){const w=document.getElementById("relaisLieuTypeWrap");if(w)w.classList.toggle("hidden",document.getElementById("c")?.value!=="OWNER");refreshIdentityCityOptions();}
 function toggleOtherCity(){
  const s=document.getElementById("city"),w=document.getElementById("otherCityWrap");
  if(s&&w)w.classList.toggle("hidden",s.value!=="__OTHER__");
@@ -816,9 +804,81 @@ function saveIdentityV4(){
  if(!S.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S.email))return alert("Adresse e-mail valide requise.");
  if(!S.city)return alert("Choisissez la commune du bien / site de la mission.");
  S.sectorRevision="20261212";
- if(S.caller==="OWNER"){S.relaisV21=true;S.relaisLieuType=document.getElementById("relaisLieuType")?.value||"";S.relaisQuote=null;}
+ if(S.caller==="OWNER"){if(!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady){S.relaisRevision="20261218";S.result=null;S.obj="";S.multiSlots=[];S.multiDraft={};S.tallyReference="";}S.relaisV21=true;S.relaisLieuType=document.getElementById("relaisLieuType")?.value||"";S.relaisQuote=null;}
  needs();
 }
+
+/* RELAIS V23 — révision par dossier, catalogue historique et PRÉSENCE conservés. */
+const RELAIS23_CATALOG=Object.freeze({
+ artisan_acces:{mission:"RELAIS SIMPLE",object:"Accueillir votre professionnel — jusqu’à 30 minutes",price:109,cap:"30 min",rest:"R0"},
+ artisan_presence:{mission:"RELAIS",object:"Accueillir votre professionnel — 1 heure environ",price:149,cap:"1 h",rest:"R0"},
+ artisan_voir:{mission:"VOIR RELAIS",object:"Voir le résultat visible après l’intervention",price:199,cap:"1 h",rest:"R1_RELAIS"},
+ livraison_acces:{mission:"RELAIS SIMPLE",object:"Accueillir le livreur, installateur ou dépanneur — jusqu’à 30 minutes",price:109,cap:"30 min",rest:"R0"},
+ livraison_presence:{mission:"RELAIS",object:"Accueillir le livreur, installateur ou dépanneur — 1 heure environ",price:149,cap:"1 h",rest:"R0"},
+ livraison_voir:{mission:"VOIR RELAIS",object:"Voir le résultat visible après la livraison ou l’intervention",price:199,cap:"1 h",rest:"R1_RELAIS"},
+ meteo_voir:{mission:"VOIR RELAIS",object:"OBSERVATIONS & VÉRIFICATIONS APRÈS UNE INTEMPÉRIE",price:199,cap:"1 h",rest:"R1_RELAIS"},
+ voir_general:{mission:"VOIR RELAIS",object:"VOIR & DÉCIDER",price:199,cap:"1 h",rest:"R1_RELAIS"},
+ suivre:{mission:"SUIVRE",object:"SUIVRE — 2 observations factuelles ponctuelles (1 h maximum puis 30 min maximum)",price:299,cap:"1 h puis 30 min",rest:"R3",multi:true}
+});
+const RELAIS23_COMMON=["Porto-Vecchio","Sotta","Muratello","Trinité","Lecci","Cala Rossa","Saint-Cyprien","Sainte-Lucie-de-Porto-Vecchio / Pinarello"];
+const RELAIS23_EXTENDED=["Figari","Fautéa","Tarco"];
+const RELAIS23_CITIES=["Porto-Vecchio","Sotta","Figari","Muratello","Trinité","Lecci","Cala Rossa","Saint-Cyprien","Sainte-Lucie-de-Porto-Vecchio / Pinarello","Fautéa","Tarco"];
+const RELAIS23_B2B_CITY_OPTIONS="<option value=\"\">— Sélectionnez le lieu de mission —</option>\n<option value=\"Bonifacio\">Bonifacio</option>\n<option value=\"Figari\">Figari</option>\n<option value=\"Porto-Vecchio\">Porto-Vecchio</option>\n<option value=\"Lecci\">Lecci</option>\n<option value=\"Sainte-Lucie-de-Porto-Vecchio / Pinarello\">Sainte-Lucie-de-Porto-Vecchio / Pinarello</option>\n<option value=\"Tarco\">Tarco</option>\n<option value=\"Favone\">Favone</option>\n<option value=\"Sari-Solenzara\">Sari-Solenzara</option>\n<option value=\"Travo\">Travo</option>\n<option value=\"Ghisonaccia\">Ghisonaccia</option>\n<option value=\"Aléria\">Aléria</option>\n<option value=\"__OTHER__\">Ailleurs en Corse — sur devis</option>";
+function relais23(){return S.relaisRevision==="20261218" && S.caller!=="B2B" && (!S.result?.contract || S.result.contract==="RELAIS" || S.result.contract==="À DÉTERMINER")}
+function relais23Cfg(){return Object.prototype.hasOwnProperty.call(RELAIS23_CATALOG,S.result?.site_type)?RELAIS23_CATALOG[S.result.site_type]:null}
+function relais23Weather(){return relais23()&&S.result?.site_type==="meteo_voir"}
+function relais23Suivre(){return relais23()&&S.result?.site_type==="suivre"}
+function relais23Area(city,mission){const k=relaisCityKey(city);return [...RELAIS23_COMMON,...(["VOIR RELAIS","SUIVRE"].includes(mission)?RELAIS23_EXTENDED:[])].find(x=>relaisCityKey(x)===k)||""}
+function relais23CityOptions(){return '<option value="">— Sélectionnez le lieu de mission —</option>'+RELAIS23_CITIES.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("")+'<option value="__OTHER__">Ailleurs en Corse — hors secteur RELAIS</option>'}
+function refreshIdentityCityOptions(){const city=document.getElementById("city");if(!city)return;const value=city.value;city.innerHTML=document.getElementById("c")?.value==="B2B"?RELAIS23_B2B_CITY_OPTIONS:relais23CityOptions();if(Array.from(city.options).some(o=>o.value===value))city.value=value;toggleOtherCity()}
+function relais23Needs(){
+ const local=!!relais23Area(S.city,"RELAIS"),extended=!!relais23Area(S.city,"VOIR RELAIS");
+ if(!extended)return draw('<div class="card"><h1>Hors secteur RELAIS</h1><div class="stop">Aucune mission ni réservation payable à cette destination.</div><button class="btn ghost" onclick="identify()">REVOIR LA COMMUNE</button></div>');
+ const list=[["SEE","VOIR & DÉCIDER","Observer et documenter une situation — 199 € TTC","VIEW"],["WEATHER","OBSERVATIONS & VÉRIFICATIONS APRÈS UNE INTEMPÉRIE","Observation documentée, gestes simples convenus si réalisables en sécurité — 199 € TTC","VIEW"],["FOLLOW","SUIVRE","Deux passages : 1 h puis 30 min maximum — 299 € TTC","STANDARD"],["ART","Un artisan, professionnel ou expert doit intervenir",local?"Présence 109 / 149 € TTC ou observation 199 € TTC":"Observation après intervention — 199 € TTC","STANDARD"],["DEL","Un livreur, installateur ou dépanneur doit intervenir",local?"Présence 109 / 149 € TTC ou observation 199 € TTC":"Observation après intervention — 199 € TTC","STANDARD"],["OTHER","Autre demande","À qualifier, sans tarif ni paiement automatique.","STANDARD"]];
+ return draw('<div class="card"><h1>Étape 2 — Pourquoi appelle-t-il ?</h1><div class="choices">'+list.map(x=>needButton(...x)).join("")+'</div></div>');
+}
+function relais23Sub(){
+ if(S.need==="SEE"){S.sub="VISIBLE";return classify()}
+ if(S.need==="WEATHER"){S.sub="AFTER_OBS";return classify()}
+ if(S.need==="FOLLOW"){S.sub="TWO";return classify()}
+ if(["ART","DEL"].includes(S.need)){
+  const local=!!relais23Area(S.city,"RELAIS");
+  const opts=[...(local?[["ACCESS","RELAIS 30 MIN MAX — 109 € TTC"],["STAY","RELAIS 1 H ENVIRON — 149 € TTC"]]:[]),["OBS","Observer et documenter après l’intervention — 199 € TTC"]];
+  return draw('<div class="card"><h1>Précisez la mission</h1><div class="choices">'+opts.map(([v,t])=>'<button class="choice standard" onclick="S.sub=&quot;'+v+'&quot;;classify()">'+esc(t)+'</button>').join("")+'</div></div>');
+ }
+ return draw('<div class="card"><h1>Demande non proposée dans le catalogue</h1><div class="notice">Aucun tarif ni paiement automatique.</div><button class="btn ghost" onclick="needs()">REQUALIFIER</button></div>');
+}
+function relais23Type(){
+ if(S.need==="ART")return {ACCESS:"artisan_acces",STAY:"artisan_presence",OBS:"artisan_voir",DEC:"artisan_voir"}[S.sub]||"";
+ if(S.need==="DEL")return {ACCESS:"livraison_acces",STAY:"livraison_presence",OBS:"livraison_voir"}[S.sub]||"";
+ if(S.need==="WEATHER"&&S.sub==="AFTER_OBS")return "meteo_voir";
+ if(S.need==="SEE"&&["VISIBLE","DEC"].includes(S.sub))return "voir_general";
+ if(S.need==="FOLLOW"&&S.sub==="TWO")return "suivre";
+ return "";
+}
+function relais23Classify(){
+ const type=relais23Type(),cfg=RELAIS23_CATALOG[type];
+ if(!cfg){S.result={status:"HORS PÉRIMÈTRE",mission:"MISSION NON PROPOSÉE",price:"—",cap:"—",contract:"RELAIS"};return showResult()}
+ S.result={status:"PROPOSER",mission:cfg.mission,price:cfg.price+" € TTC",cap:cfg.cap,contract:"RELAIS",rest:cfg.rest,site_type:type,...(cfg.multi?{multi:true,passages:2}:{})};
+ S.result=relaisApplyArea(S.result);
+ if(S.result.status==="PROPOSER")S.obj=cfg.object;
+ return showResult();
+}
+function gatewayScheduleText(){
+ if(relais23Suivre()){const first=(S.multiSlots||[]).find(p=>Number(p.index)===1);return first?first.date+" "+displayTime4(first.time):""}
+ return scheduleText();
+}
+function relais23Validate(){
+ const cfg=relais23Cfg();
+ if(!cfg||S.result?.status!=="PROPOSER"||S.result?.isQuote||S.result.mission!==cfg.mission||S.obj!==cfg.object||S.result.price!==cfg.price+" € TTC"||S.result.cap!==cfg.cap)throw Error("Mission, objet, durée ou tarif RELAIS V23 incohérent. Requalifier.");
+ if(!relais23Area(S.city,cfg.mission))throw Error("Mission hors secteur RELAIS V23.");
+ if(cfg.multi){if(S.result.passages!==2||!S.result.multi||(S.multiSlots||[]).length!==1||Number(S.multiSlots[0]?.index)!==1)throw Error("SUIVRE : seul le premier passage est réservé avant paiement ; le second sera convenu ultérieurement.");}
+ else if(S.result.multi)throw Error("Mission unique : nombre de passages incohérent.");
+ const m=gatewayScheduleText().match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/);
+ if(!m||!relaisOnlineSlotAllowed(m[1],m[2])||!validateMissionTimeRules(m[1],m[2]).ok)throw Error("Créneau RELAIS V23 invalide.");
+ return true;
+}
+
 // Ancien catalogue PRÉSENCE propriétaires conservé pour référence historique.
 const ownerNeeds=[
  ["ART","Artisan / professionnel","Accès, présence courte ou intervention d’un tiers","STANDARD"],
@@ -864,6 +924,7 @@ function needButton(v,name,goal,tag){
  return `<button class="${cls}" onclick="S.need='${v}';sub()"><span class="missionName">${esc(name)}</span><span class="missionGoal">${esc(goal)}</span></button>`;
 }
 function needs(){
+ if(relais23())return relais23Needs();
  const coverage=S.caller==="B2B"?"":S.sectorRevision==="20261212"?(relaisLocalMap()[relaisCityKey(S.city)]?"INCLUS":relaisExtendedMap()[relaisCityKey(S.city)]?"EXTENDED":"DEVIS"):zoneCoverage();
  const list=S.caller==="B2B"?b2bNeeds:coverage==="EXTENDED"?relaisNeeds.filter(x=>["SEE","FOLLOW","OTHER"].includes(x[0])):coverage==="DEVIS"?[["SEE","VOIR & DÉCIDER","Observation factuelle — sur devis préalable, sans paiement.","VIEW"],["FOLLOW","SUIVRE L’ÉVOLUTION SUR PLACE","Deux ou trois observations — sur devis préalable, sans paiement.","STANDARD"],["OTHER","Autre demande","À qualifier ; AGIR et CLÉS non proposés hors secteur.","STANDARD"]]:coverage==="À VÉRIFIER"?relaisNeeds.map(([v,n,g,t])=>[v,n,"Secteur à confirmer avant tout tarif ou commande.",t]):relaisNeeds;
  draw(`<div class="card"><h1>Étape 2 — Pourquoi appelle-t-il ?</h1><div class="operatorOnly">Cliquez sur la phrase qui ressemble le plus à ce que dit le client. Vous pourrez revenir en arrière.</div><div class="choices">${list.map(x=>needButton(...x)).join("")}</div></div>`)
@@ -890,6 +951,7 @@ const subs={
 };
 
 function sub(){
+ if(relais23())return relais23Sub();
  if(S.caller==="OWNER" && S.need==="KEY_SINGLE"){
    return draw(`<div class="card"><h1>REMETTRE OU RÉCUPÉRER VOS CLÉS</h1>
       <div class="muted">Une seule opération : 109 € TTC, un rendez-vous de 30 minutes maximum.</div>
@@ -969,6 +1031,7 @@ function relaisCityKey(city){return String(city||"").normalize("NFD").replace(/[
 function relaisLocalMap(){return {"portovecchio":"Porto-Vecchio","lecci":"Lecci","sainteluciedeportovecchiopinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","sainteluciedeportovecchio":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","pinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","tarco":"Tarco"};}
 function relaisExtendedMap(){return {figari:"Figari",bonifacio:"Bonifacio",favone:"Favone",solenzara:"Sari-Solenzara",sarisolenzara:"Sari-Solenzara",travo:"Travo",ghisonaccia:"Ghisonaccia",aleria:"Aléria"};}
 function relaisCanonicalCommune(city,mission=S.result?.mission){
+ if(relais23())return relais23Area(city,mission||(["SEE","WEATHER","FOLLOW"].includes(S.need)?"VOIR RELAIS":"RELAIS"));
  if(S.sectorRevision==="20261212"){const k=relaisCityKey(city);return relaisLocalMap()[k]||((["VOIR RELAIS","SUIVRE"].includes(mission)||(!mission&&["SEE","FOLLOW","DECIDE"].includes(S.need)))?relaisExtendedMap()[k]:"")||"";}
 
  const k=relaisCityKey(city),local={"portovecchio":"Porto-Vecchio","lecci":"Lecci","sainteluciedeportovecchiopinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","sainteluciedeportovecchio":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","saintelucie":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","pinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello","tarco":"Tarco"};
@@ -980,6 +1043,7 @@ function relaisQuoteDestination(city){
  return {commune:["favone","sartene","propriano"].includes(k)?"Autre commune du Sud de la Corse ou de la côte orientale":"Ailleurs en Corse",commune_exacte:String(city||"").trim()};
 }
 function relaisCoverage(city,mission=S.result?.mission){
+ if(relais23())return relaisCanonicalCommune(city,mission)?"INCLUS":relaisCityKey(city)?"HORS PÉRIMÈTRE":"À VÉRIFIER";
  if(S.sectorRevision==="20261212")return relaisCanonicalCommune(city,mission)?"INCLUS":relaisCityKey(city)?"DEVIS":"À VÉRIFIER";
  if(relaisCanonicalCommune(city))return "INCLUS";
  if(!relaisCityKey(city)||["sotta","sangavinodicarbini","carbini","levie","zonza","fautea"].includes(relaisCityKey(city)))return "À VÉRIFIER";
@@ -990,6 +1054,7 @@ function relaisApplyArea(r,city=S.city){
  const coverage=relaisCoverage(city,r.mission);
  if(coverage==="INCLUS")return r;
  if(coverage==="À VÉRIFIER")return {...r,status:"SECTEUR À CONFIRMER",price:"—"};
+ if(relais23())return {...r,status:"HORS PÉRIMÈTRE",price:"—",isQuote:false};
  if(["VOIR RELAIS","SUIVRE"].includes(r.mission))return {...r,status:"DEVIS PRÉALABLE",price:"Sur devis",isQuote:true};
  return {...r,status:"HORS PÉRIMÈTRE",price:"—"};
 }
@@ -1000,6 +1065,7 @@ function zoneCoverage(){
 function zone(){return zoneCoverage()==="INCLUS"}
 function voir(){return {status:"PROPOSER",mission:"VOIR RELAIS",price:"260 € TTC",cap:"1 h",contract:"RELAIS",rest:"R1_RELAIS"}}
 function classify(){
+ if(relais23())return relais23Classify();
  let r={status:"À CLARIFIER",mission:"À CLARIFIER",price:"-",cap:"-",contract:"À DÉTERMINER",rest:""};
  if(S.caller==="B2B"){
  let m={BVISIT:["VISITE TERRAIN PILOTÉE","350 € HT","60 min","R1"],BPROJECT:["PRÉSENCE PROJET","490 € HT","75 min","R2"],BEXT:["PRÉSENCE PROJET ÉTENDUE","690 € HT","3 h","R2"],BCONT:["CONTINUITÉ PROJET","1 190 € HT","3 x 75 min","R3"]}[S.need];
@@ -1055,6 +1121,7 @@ function classify(){
 }
 
 function objectOptions(){
+ if(relais23()&&relais23Cfg())return [relais23Cfg().object];
   let m=S.result?.mission||"", out=[];
   if(m==="RELAIS SIMPLE" && S.need==="ART" && S.sub==="ACCESS") out=[
     "Accueillir le professionnel, rester pendant l’opération très courte et refermer les lieux"
@@ -1118,6 +1185,7 @@ function objectOptions(){
   return out;
 }
 function objectSelector(){
+ if(relais23()&&relais23Cfg())return '<div class="field"><label>Objet de la mission</label><div class="neutral">'+esc(relais23Cfg().object)+'</div><div class="muted">Les consignes précises seront renseignées par le client dans Tally.</div></div>';
   const opts=objectOptions();
   return `<div class="field"><label>Objet précis de la mission</label>
     <select id="objchoice" onchange="toggleOtherObject()">
@@ -1133,6 +1201,7 @@ function toggleOtherObject(){
   if(s&&w)w.classList.toggle("hidden",s.value!=="__OTHER__");
 }
 function saveObject(){
+ if(relais23()&&relais23Cfg()){S.obj=relais23Cfg().object;return true;}
   const s=document.getElementById("objchoice");
   if(!s)return false;
   if(s.value==="__OTHER__"){
@@ -1208,6 +1277,7 @@ function missionPhoneScript(){
   if(S.result?.status==='DEVIS PRÉALABLE') return "Cette destination nécessite un devis global accepté avant toute commande. Aucun paiement automatique.";
   if(S.result?.status==='ÉTUDE EXCEPTIONNELLE') return "Cette destination dépasse notre secteur habituel. Étude exceptionnelle possible, sans tarif ni paiement automatique.";
  if(S.result?.status==='SECTEUR À CONFIRMER') return "La commune se situe dans une zone géographique à clarifier entre le site et les conditions contractuelles. Aucun tarif de déplacement ni lien de paiement ne sera présumé avant validation CYRNEA.";
+  if(relais23()&&relais23Cfg()){const c=relais23Cfg();return c.object+" — "+c.price+" € TTC, "+c.cap+" maximum. Le rendez-vous reste soumis à confirmation après paiement.";}
   if(m==='RELAIS SIMPLE') return "Votre besoin correspond à une intervention ponctuelle simple. Le tarif de base est de 109 € TTC, sous réserve du créneau demandé.";
   if(m==='RELAIS') return "Votre besoin correspond à une mission RELAIS, avec une présence sur place jusqu’à une heure. Le tarif de base est de 149 € TTC, sous réserve du créneau demandé.";
   if(m.includes('AVANT INTEMPÉRIE')) return "Pour une intervention avant intempérie, nous pouvons réaliser les actions simples que vous nous indiquez précisément. Le tarif de base est de 149 € TTC.";
@@ -1272,6 +1342,7 @@ function relaisQuoteScreen(){
  save();
 }
 function showResult(){
+ if(relais23()&&S.result?.status==="DEVIS PRÉALABLE")S.result={...S.result,status:"HORS PÉRIMÈTRE",price:"—",isQuote:false};
  if(S.result?.contract==="RELAIS"&&!S.missionId&&!S.paymentEvidence&&!S.result.isQuote)S.result=relaisApplyArea(S.result);
  if(S.result?.contract==="RELAIS"&&S.result.status==="DEVIS PRÉALABLE")return relaisQuoteScreen();
  setStage("CADRAGE");let r=S.result;
@@ -1729,7 +1800,7 @@ function multiPassagePricing(){
   // Source de vérité = état PWA sauvegardé à chaque sélection.
   // Le DOM n'est plus la source principale sur Safari.
   const passages=[1,2,3].map(i=>{
-    if(i>plannedPassageCount())return null;
+    if(i>plannedPassageCount()||(relais23Suivre()&&i>1))return null;
     const block=document.getElementById(`jalon_${i}`);
     const active=i===1 || !!draft[i]?.active || (block && !block.classList.contains("hidden"));
     if(!active)return null;
@@ -1785,7 +1856,7 @@ function multiPassagePricing(){
 
   const b2bSuivi=["CONTINUITÉ PROJET","SUIVI DE PROJET - 2 PASSAGES"].includes(m);
   let base=0, suffix="";
-  if(m==="SUIVRE"){base=S.result?.passages===3?690:490;suffix="€ TTC";}
+  if(m==="SUIVRE"){base=relais23Suivre()?299:S.result?.passages===3?690:490;suffix="€ TTC";}
   else if(b2bSuivi){base=m==="CONTINUITÉ PROJET"?1190:850;suffix="€ HT";}
   else return alert("Cette fonction multi-passage ne s'applique pas à cette mission.");
   // SUIVI B2B : supplément par passage connu ; un seul, le plus élevé.
@@ -1871,7 +1942,7 @@ function availabilityPricing(){
   // Propriétaires : tarifs figés au 01/11/2026, sans majoration.
   if(["RELAIS","PRÉSENCE PROPRIÉTAIRES"].includes(S.result?.contract)){
     const fixed={"RELAIS SIMPLE":109,"RELAIS":149,"RELAIS - AVANT INTEMPÉRIE":149,"AVANT INTEMPÉRIE":149,"RELAIS SIMPLE - APRÈS INTEMPÉRIE":109,"APRÈS INTEMPÉRIE — VÉRIFICATION PRATIQUE":109,"VOIR RELAIS":260,"VOIR PRÉSENCE":260,"DÉCIDER":260};
-    const amt=m==="SUIVRE"?(S.result?.passages===3?690:490):fixed[m];
+    const amt=relais23()?relais23Cfg()?.price:m==="SUIVRE"?(S.result?.passages===3?690:490):fixed[m];
     if(amt!=null){S.result.price=amt+" € TTC";S.result.availabilityLabel="Standard";S.availability={priority:false,evening:false,night:false,sunday:false};}
     return;
   }
@@ -2012,8 +2083,7 @@ function slot(){
 
    ${jalonBlock(1,false)}
 
-   <button id="add_jalon_2" class="btn ghost" onclick="toggleMultiJalon(2)">+ AJOUTER LE JALON 2 SI SA DATE EST CONNUE</button>
-   ${jalonBlock(2,true)}
+   ${relais23Suivre()?'<div class="notice">Deuxième passage ciblé de 30 min inclus, à convenir avec RELAIS après le premier passage.</div>':`<button id="add_jalon_2" class="btn ghost" onclick="toggleMultiJalon(2)">+ AJOUTER LE JALON 2 SI SA DATE EST CONNUE</button>${jalonBlock(2,true)}`}
 
    ${(plannedPassageCount()===2)?"":`<button id="add_jalon_3" class="btn ghost hidden" onclick="toggleMultiJalon(3)">+ AJOUTER LE JALON 3 SI SA DATE EST CONNUE</button>${jalonBlock(3,true)}`}
 
@@ -2065,6 +2135,7 @@ function bookingPortalKind(){
  return S.result?.contract==="PRÉSENCE ENTREPRISES"?"B2B":"OWNERS";
 }
 function contractRef(){
+ if(relais23()&&S.result?.contract==="RELAIS")return "CGV RELAIS PROPRIÉTAIRE V23 CM2C — 18/12/2026";
  const c=S.result?.contract;
  if(S.sectorRevision==="20261212"&&c==="RELAIS")return "CGV RELAIS PROPRIÉTAIRE V22 CM2C — 12/12/2026";
  if(S.sectorRevision==="20261212"&&c==="PRÉSENCE ENTREPRISES")return "CGS CYRNEA PRÉSENCE — ENTREPRISES V14 — 12/12/2026";
@@ -2073,6 +2144,7 @@ function contractRef(){
  return "CGS CYRNEA PRÉSENCE — ENTREPRISES V13 — 15/11/2026";
 }
 function contractUrl(){
+ if(relais23()&&S.result?.contract==="RELAIS")return "https://www.relaisproprietaire.fr/docs/RELAIS_CGV_V23_CM2C_2026-12-18.pdf";
  const c=S.result?.contract;
  if(S.sectorRevision==="20261212"&&c==="RELAIS")return "https://www.relaisproprietaire.fr/docs/RELAIS_CGV_V22_CM2C_2026-12-12.pdf";
  if(S.sectorRevision==="20261212"&&c==="PRÉSENCE ENTREPRISES")return "https://www.cyrneapresence.fr/docs/PRESENCE_ENTREPRISES_CGS_V14_2026-12-12.pdf";
@@ -2171,7 +2243,7 @@ function buildTallyUrl(){
  q.set("mission",tallyMissionValue());
  q.set("objet",S.obj||"");
  q.set("tarif",paymentAmountText());
- q.set("creneau",scheduleText());
+ q.set("creneau",gatewayScheduleText());
  q.set("reference_temporaire",ref);
  q.set("nom_client",S.name||"");
  q.set("email_client",S.email||"");
@@ -2193,6 +2265,7 @@ function buildTallyUrl(){
  return tallyBaseUrl()+"?"+q.toString();
 }
 function validateOwnerTariffAndSchedule(){
+ if(relais23()&&S.result?.contract==="RELAIS")return relais23Validate();
  if(!S.result||S.result.status!=="PROPOSER")throw new Error("Mission non réservable. Requalifier avant tout lien client.");
  const contract=String(S.result.contract||"");
  if(!["RELAIS","PRÉSENCE PROPRIÉTAIRES"].includes(contract))return true;
@@ -2274,6 +2347,7 @@ function validateB2BMultiBeforeGateway(){
  return true;
 }
 async function registerTallyIntent(){
+ if(S.result?.contract==="RELAIS"&&!relais23())throw Error("Ancienne qualification RELAIS : conserver le dossier et créer une nouvelle demande V23 si nécessaire. Ne pas modifier une commande déjà payée.");
   if(S.result?.contract==="RELAIS"&&!relaisCanonicalCommune(S.city))throw Error("Paiement RELAIS interdit hors secteur forfaitaire ou secteur incertain. Requalifiez la demande.");
   if(S.result?.contract==="PRÉSENCE ENTREPRISES"&&zoneCoverage()!=="INCLUS")throw Error("Paiement PWA interdit : lieu hors secteur inclus ou à vérifier. Devis/étude préalable.");
  if(S.result?.isQuote)throw Error("Devis hors grille : paiement automatique interdit. Traiter séparément le devis accepté.");
@@ -2287,7 +2361,7 @@ async function registerTallyIntent(){
 
  const sendIntent=async()=>{
    const ref=ensureTallyReference();
-   const body={reference:ref,universe:S.universe||"",contract:S.result?.contract||"",mission:tallyMissionValue(),object:S.obj||"",schedule:scheduleText(),email:S.email||"",customer_name:S.name||"",customer_email:S.email||"",customer_phone:S.phone||"",amount_cents:cents,currency:"eur",price_text:paymentAmountText(),availability_mode:tallyAvailabilityMode(),availability_label:S.result?.availabilityLabel||"Standard",...(S.result?.contract==="RELAIS"?{commune:relaisCanonicalCommune(S.city)}:{})};
+   const body={reference:ref,universe:relais23()?"RELAIS":S.universe||"",contract:S.result?.contract||"",mission:tallyMissionValue(),object:S.obj||"",schedule:gatewayScheduleText(),email:S.email||"",customer_name:S.name||"",customer_email:S.email||"",customer_phone:S.phone||"",amount_cents:cents,currency:"eur",price_text:paymentAmountText(),availability_mode:tallyAvailabilityMode(),availability_label:S.result?.availabilityLabel||"Standard",...(S.result?.contract==="RELAIS"?{commune:relaisCanonicalCommune(S.city),...(relais23()?{site_type:S.result.site_type,...(relais23Suivre()?{observations:2}:{})}:{})}:{})};
    const controller=new AbortController();
    const timer=setTimeout(()=>controller.abort(),10000);
    try{
@@ -2341,6 +2415,7 @@ async function prepareClientTallyLink(){
  try{
   const registered=await registerTallyIntent();
   let url=buildTallyUrl();
+  if(relais23()&&S.result?.contract==="RELAIS"&&!registered?.tally_url)throw Error("Le Gateway doit fournir le lien RELAIS V23. Aucun lien transmis.");
   if(S.result?.contract==="RELAIS" && registered?.tally_url){
     const server=new URL(registered.tally_url), local=new URL(url);
     if(server.origin!=="https://tally.so"||server.pathname!=="/r/xXOqpk"||server.searchParams.get("secteur_confirme")!=="oui"||server.searchParams.get("commune_passage_1")!==relaisCanonicalCommune(S.city)||["reference_temporaire","mission","objet","tarif","creneau"].some(k=>server.searchParams.get(k)!==local.searchParams.get(k)))throw Error("Lien serveur RELAIS incohérent. Aucun lien client transmis.");
@@ -2967,7 +3042,7 @@ function clientDocSuggestions(){
   if(S.need==="THIRD") return ["Document ou consigne à remettre / montrer au tiers si nécessaire"];
   if(S.need==="KEY") return ["Aucun document particulier en principe","Pièce utile uniquement si elle sécurise la remise / récupération"];
   if(m.includes("AVANT INTEMPÉRIE")) return ["Photo / repère des éléments à fermer ou rentrer","Consigne précise utile à l’intervention"];
-  if(m.includes("APRÈS INTEMPÉRIE")) return ["Photo / repère des points à vérifier","Document de référence utile si comparaison nécessaire"];
+  if(relais23Weather()||m.includes("APRÈS INTEMPÉRIE")) return ["Photo / repère des points à vérifier","Document de référence utile si comparaison nécessaire"];
   if(m.includes("VOIR")) return ["Photo(s) de référence","Devis / facture / document à comparer si utile"];
   if(m==="DÉCIDER") return ["Devis / facture / document du rendez-vous","Photos ou document(s) de référence"];
   if(m==="SUIVRE") return ["Photos / repères utiles à comparer","Indications factuelles précisant la situation commune aux observations"];
@@ -3134,7 +3209,7 @@ function docPack(){
   else if(m==="PRÉSENCE PROJET ÉTENDUE"){support="Objectif unique + brief validé";rest="R2 B2B"}
   else if(m==="CONTINUITÉ PROJET" || m==="SUIVI DE PROJET - 2 PASSAGES"){support="Brief et repères communs";rest=m==="CONTINUITÉ PROJET"?"R3 B2B":"R2 B2B"}
   else if(m==="VISITE TERRAIN PILOTÉE"){support="Brief / objectif validé";rest="R1 B2B"}
-  else if(m.includes("APRÈS INTEMPÉRIE")){support="Sécurité / électricité";rest="R0-C"}
+  else if(relais23Weather()||m.includes("APRÈS INTEMPÉRIE")){support="Sécurité / électricité";rest="R0-C"}
   else if(m.includes("VOIR")){support="Périmètre d’observation";rest="R1"}
   else if(m.includes("CLÉ / BADGE") || S.need==="KEY"){rest="R0-B"}
   else if(["ACCÈS B2B","PRÉSENCE LOGISTIQUE B2B","REMISE CLÉ / BADGE B2B","RÉCUPÉRATION CLÉ / BADGE B2B"].includes(m)){support="Consigne logistique";rest="R0 B2B"}
@@ -3227,6 +3302,7 @@ function showMissionDoc(kind){
   </div>`);
 }
 function terrainFactOptions(){
+ if(relais23Weather())return ["Périmètre convenu observé","Photos horodatées des éléments apparents","Gestes simples convenus réalisés seulement si sûrs","Éléments non observables et limites consignés","Aucune intervention technique ni diagnostic"];
   const m=S.result?.mission||"";
   if(m==="GESTES SIMPLES SUR SITE B2B")return ["Action d'usage non technique prévue identifiée","Conditions d'accès et de sécurité vérifiées","Action effectivement réalisée ou impossibilité constatée","Résultat directement observable consigné","Aucune intervention technique ni action supplémentaire entreprise"];
   if(["REMISE CLÉ / BADGE B2B","RÉCUPÉRATION CLÉ / BADGE B2B","REMISE ET RÉCUPÉRATION CLÉ / BADGE B2B","CLÉS — 2 PASSAGES B2B","CLÉS — 2 PASSAGES"].includes(m))return ["Personne désignée identifiée","Nature et nombre des clés / badges constatés","Remise ou récupération effectivement réalisée","Date, heure et destinataire consignés","État de garde et destination suivante clarifiés"];
@@ -3760,6 +3836,7 @@ function needsWaitGuard(){
 }
 
 function overrunRule(){
+ if(relais23()&&S.result?.contract==="RELAIS")return S.result.mission==="RELAIS"?{allowed:true,unit:40,base:"TTC",max:2,label:"+40 € TTC par tranche de 30 min commencée, maximum 2 tranches, accord exprès préalable"}:{allowed:false,text:"Aucune prolongation de cette mission RELAIS V23 ; respecter la durée maximale. Tout passage supplémentaire SUIVRE nécessite un accord distinct."};
  const contract=String(S.result?.contract||"");
  const mission=String(S.result?.mission||"");
  if(contract==="RELAIS"){
@@ -4000,12 +4077,14 @@ function markOverrunPaid(){
 }
 
 function extraMomentRule(){
+ if(relais23Suivre())return Number(S.passage)===2?{unit:99,base:"TTC",name:"observation ciblée"}:null;
  const m=baseMissionName(S.result?.mission||"");
  if(m==="SUIVRE") return S.result?.passages===2 && Number(S.passage)===2 ? {unit:200,base:"TTC",name:"observation"} : null;
  if(m==="CONTINUITÉ PROJET") return {unit:420,base:"HT",name:"jalon"};
  return null;
 }
 function extraMomentInfo(){
+ if(relais23Suivre())return draw('<div class="card"><h1>Passage supplémentaire ciblé</h1><div class="notice">99 € TTC, 30 minutes maximum, même situation et même lieu. Accord distinct préalable ; aucun paiement automatique ni modification de la commande initiale.</div><button class="btn ghost" onclick="restitution()">RETOUR</button></div>');
  const r=extraMomentRule();
  if(!r)return;
  const next=S.passage+1;
@@ -4030,7 +4109,7 @@ function extraMomentInfo(){
 function terrain(){
  setStage("TERRAIN");
  let rules=[];
- if(S.result.mission.includes("APRÈS INTEMPÉRIE"))rules=["Vérifier AVANT toute manipulation : pas d'eau","Pas d'humidité anormale","Pas d'odeur de brûlé","Pas d'échauffement","Pas de dommage visible","Un seul réarmement simple maximum si prévu"];
+ if(relais23Weather()||S.result.mission.includes("APRÈS INTEMPÉRIE"))rules=["Vérifier AVANT toute manipulation : pas d'eau","Pas d'humidité anormale","Pas d'odeur de brûlé","Pas d'échauffement","Pas de dommage visible","Un seul réarmement simple maximum si prévu"];
  else if(S.result.mission.includes("VOIR"))rules=["Observer uniquement le périmètre prévu","Séparer OBSERVÉ / DÉCLARÉ / DOCUMENT / NON VÉRIFIABLE","Aucun diagnostic / conformité / cause"];
  else if(S.result.mission==="ACCÈS B2B" || S.result.mission==="PRÉSENCE LOGISTIQUE B2B")rules=["Heure de début précise confirmée","Accueillir l’intervenant choisi par l’entreprise et rester présent pendant l’opération","Prévoir le départ du tiers et la fermeture dans le plafond total","Aucune coordination ni contrôle technique","En cas de retard ou d’impossibilité de fermeture : contacter l’entreprise et consigner les faits"];
  else if(S.result.mission==="DÉCIDER")rules=["Relever les éléments factuels convenus","Séparer les faits observés, les déclarations et les points non vérifiables","Le client décide lui-même : aucun avis technique ni signature pour lui"];
@@ -4113,6 +4192,7 @@ function terrain(){
 }
 
 function reportQuestions(){
+ if(relais23Weather())return ["Points convenus et état apparent observé","Photographies horodatées et repères utiles au dossier de déclaration de sinistre","Vérifications ou gestes simples convenus, réalisés ou impossibles","Limites, risques apparents, éléments non observables, sans diagnostic ni appréciation technique"];
  const m=S.result?.mission||"",n=S.need||"";
  const keyQuestions=["Opération, nature, nombre et références des clés / badges","Remettant, destinataire et autorisation vérifiée","Preuve, garde après transfert et tout écart ou impossibilité"];
  if(n==="KEY"||isB2BKeyMission()||m.includes("CLÉ"))return keyQuestions;
@@ -4184,7 +4264,7 @@ function restitution(){
  <div class="neutral"><b>COMPLÉMENTS AU COMPTE RENDU</b><div class="muted">Saisissez uniquement les précisions non présentes dans les faits terrain. Si aucun complément n’est nécessaire, indiquez « Aucun complément » ; ne répétez pas les coches.</div>${reportQuestions().map((q,i)=>`<div class="field"><label>${esc(q)}</label><textarea id="reportAnswer${i}">${esc(S.reportAnswers?.[i]?.question===q?S.reportAnswers[i].answer:"")}</textarea></div>`).join("")}</div><button class="btn ghost" onclick="downloadClientReport()">TÉLÉCHARGER LE COMPTE RENDU CLIENT (.TXT)</button><div class="notice">Vérifier les pièces avant envoi. Le compte rendu client est distinct de l'archive interne.</div>
  ${interim
    ? `<button class="btn primary" onclick="continueMultiAfterRestitution()">ENREGISTRER L’INTERMÉDIAIRE ET PRÉPARER LE PASSAGE ${S.passage+1}</button>`
-   : `<button class="btn primary" onclick="closeMission()">VALIDER LA RESTITUTION FINALE</button>${extraMomentRule()&&!interim?`<button class="btn ghost" onclick="extraMomentInfo()" style="margin-top:10px">${S.result?.mission==="SUIVRE"?(S.result.contract==="RELAIS"&&S.relaisV21&&(S.result.isQuote||relaisCoverage(S.city)!=="INCLUS")?"OBSERVATION COMPLÉMENTAIRE — SUR DEVIS":"3e OBSERVATION FACULTATIVE (+200 €)"):"PASSAGE B2B SUPPLÉMENTAIRE À REQUALIFIER"}</button>`:""}`}
+   : `<button class="btn primary" onclick="closeMission()">VALIDER LA RESTITUTION FINALE</button>${extraMomentRule()&&!interim?`<button class="btn ghost" onclick="extraMomentInfo()" style="margin-top:10px">${S.result?.mission==="SUIVRE"?(relais23Suivre()?"PASSAGE SUPPLÉMENTAIRE (+99 € TTC)":S.result.contract==="RELAIS"&&S.relaisV21&&(S.result.isQuote||relaisCoverage(S.city)!=="INCLUS")?"OBSERVATION COMPLÉMENTAIRE — SUR DEVIS":"3e OBSERVATION FACULTATIVE (+200 €)"):"PASSAGE B2B SUPPLÉMENTAIRE À REQUALIFIER"}</button>`:""}`}
  </div>`);
  save();
 }
@@ -4253,7 +4333,7 @@ function confirmArchiveSaved(){
  if(!document.getElementById("archiveVerified")?.checked)return alert("Vérifiez la sauvegarde réelle du ZIP dans Fichiers / iCloud.");
  S.archiveVerifiedAt=nowStamp();S.archiveVerifiedBy="ATTESTATION_OPERATEUR";save();archive();
 }
-function relaisArchivedObservationNote(){if(!S.relaisV21||S.result?.contract!=="RELAIS"||S.result.mission!=="VOIR RELAIS"||S.finalStatus!=="MISSION RÉALISÉE ET CLÔTURÉE"||S.paymentStatus==="REFUNDED")return "";return S.result.isQuote||relaisCoverage(S.city)!=="INCLUS"?'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES</b><br>Sur devis préalable pour la même situation et le même lieu, en tenant compte des passages déjà réalisés et réglés. Aucun paiement automatique.</div>':'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES — MÊME SITUATION ET MÊME LIEU</b><br>Une observation : +230 € TTC (cumul 490 €). Deux observations : +430 € TTC (cumul 690 €). Accord et paiement distincts à vérifier avant toute nouvelle intervention ; aucun lien de paiement automatique pour ces compléments.</div>';}
+function relaisArchivedObservationNote(){if(relais23()&&S.result?.contract==="RELAIS"){return S.result.mission==="VOIR RELAIS"&&S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE"&&S.paymentStatus!=="REFUNDED"?'<div class="notice"><b>OBSERVATION COMPLÉMENTAIRE</b><br>Contacter RELAIS pour un tarif adapté avant accord distinct ; aucun supplément automatique.</div>':"";}if(!S.relaisV21||S.result?.contract!=="RELAIS"||S.result.mission!=="VOIR RELAIS"||S.finalStatus!=="MISSION RÉALISÉE ET CLÔTURÉE"||S.paymentStatus==="REFUNDED")return "";return S.result.isQuote||relaisCoverage(S.city)!=="INCLUS"?'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES</b><br>Sur devis préalable pour la même situation et le même lieu, en tenant compte des passages déjà réalisés et réglés. Aucun paiement automatique.</div>':'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES — MÊME SITUATION ET MÊME LIEU</b><br>Une observation : +230 € TTC (cumul 490 €). Deux observations : +430 € TTC (cumul 690 €). Accord et paiement distincts à vérifier avant toute nouvelle intervention ; aucun lien de paiement automatique pour ces compléments.</div>';}
 function archive(){if(S.paymentStatus!=="REFUNDED"&&!S.archiveVerifiedAt)return alert("Sauvegarde documentaire non attestée : archivage bloqué.");if(S.paymentStatus!=="REFUNDED"&&!S.restitutionSentAt)return alert("Restitution non attestée : archivage bloqué.");if(S.result?.multi&&S.paymentStatus!=="REFUNDED"&&Number(S.passage||1)<plannedPassageCount())return alert("⛔ Archiver uniquement après le dernier passage inclus.");if(S.overrun?.accepted&&S.overrun.paymentStatus!=="PAID")return alert("⛔ Archivage bloqué : supplément de prolongation non réglé.");if(!keysFullyReturned() && !(!S.keyCustody?.receivedAt && (S.paymentStatus==="REFUNDED" || String(S.finalStatus||"").startsWith("MISSION IMPOSSIBLE"))))return alert("⛔ Archive bloquée : clés reçues non restituées.");recordPassageSnapshot();setStage("ARCHIVE");save();const archivedId=activeMissionKey(S);if(archivedId){writeDeletedIds(loadDeletedIds().filter(x=>x!==archivedId));if(getSyncKey())syncCentralMissions({silent:true}).catch(()=>{})}const refunded=S.paymentStatus==="REFUNDED";draw(`<div class="card"><h1>${refunded?"Dossier remboursé et archivé":"Mission archivée"}</h1><div class="row"><b>Référence</b><span>${esc(S.missionId)}</span></div><div class="row"><b>Mission</b><span>${esc(b2bCommercialMissionName(S.result.mission))}</span></div><div class="row"><b>Statut</b><span>${esc(S.finalStatus)}</span></div>${S.overrun?.accepted?`<div class="row"><b>Prolongation</b><span>${esc(String(S.overrun.total))} € ${esc(S.overrun.base)} — ${esc(S.overrun.paymentStatus==="PAID"?"RÉGLÉ":"À SUIVRE")}</span></div>`:""}<div class="row"><b>Archive cible</b><span>iCloud Drive / CYRNEA / MISSIONS / ${esc(S.result.contract==="RELAIS"?"RELAIS":"PRÉSENCE")} / ${esc(S.missionId)}</span></div><div class="notice">${refunded?"Dossier arrêté après remboursement. Aucun départ terrain ne doit être effectué.":"Mission terminée : appel → préparation → terrain → restitution → clôture."}<br><br><b>Archivage :</b> la mission clôturée reste conservée dans la base centrale CYRNEA et n’apparaît plus dans les missions actives. L’archive iCloud reste le stockage documentaire de fond.</div>${relaisArchivedObservationNote()}<div class="toolbar"><button id="archiveExportBtn" class="btn primary" onclick="exportMissionArchive()">EXPORTER LE DOSSIER → FICHIERS / iCLOUD</button><button class="btn ghost" onclick="newMission()">NOUVELLE MISSION</button></div></div>`)}
 function recoverNewerStageViewState(){
  const baseId=activeMissionKey(S);

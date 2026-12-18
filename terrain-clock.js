@@ -24,7 +24,8 @@
     const start = Number.isFinite(state.arrivalEpochMs) ? state.arrivalEpochMs : stampMs(state.arrivalAt);
     if (start === null) return { invalid: true };
     const elapsed = Math.max(0, now - start);
-    const base = capMinutes(state.result?.cap);
+    const v23 = state.relaisRevision === "20261218" && state.result?.contract === "RELAIS";
+    const base = v23 && state.result?.mission === "SUIVRE" ? (Number(state.passage) === 2 ? 30 : 60) : capMinutes(state.result?.cap);
     const ov = state.overrun;
     const extension = ov?.accepted && Number.isInteger(ov.tranches) && ov.tranches > 0 &&
       (!ov.passage || ov.passage === state.passage) ? ov.tranches * 30 : 0;
