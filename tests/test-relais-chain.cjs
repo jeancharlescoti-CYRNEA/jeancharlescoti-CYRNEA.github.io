@@ -72,5 +72,27 @@ await run('exportMissionArchive()');
 run('confirmArchiveSaved()');check('archive après contrôle opérateur',run('S.stage==="ARCHIVE"&&!!S.archiveVerifiedAt'));
 check('complément 99 € disponible sans modifier commande',run('relaisArchivedObservationNote().includes("99 € TTC")&&S.result.price==="299 € TTC"'));
 const verifiedAt=run('S.archiveVerifiedAt');await run('exportMissionArchive()');check('réexport archive ne retire pas attestation',run('S.archiveVerifiedAt')===verifiedAt&&run('S.stage')==='ARCHIVE');
+// Two isolated localStorage devices and a RAM-only central sync service.
+const archivedJson=run('JSON.stringify(S)'),central=new Map();
+const syncFetch=async(url,init)=>{
+ assert.equal(new URL(url).pathname,'/sync');
+ const body=JSON.parse(init.body);assert.equal(body.key,'LOCAL_TEST_SYNC');
+ for(const st of body.missions)central.set(st.missionId||st.draftKey,st);
+ for(const id of body.deleted_ids)central.delete(id);
+ return Response.json({ok:true,received:body.missions.length,missions:[...central.values()]});
+};
+function device(){
+ const store=new Map();
+ const sandbox=vm.createContext({window:{addEventListener(){}},document:{addEventListener(){},getElementById:()=>null},console,alert:m=>alerts.push(m),URL,URLSearchParams,Date,Blob,File,TextEncoder,AbortController,setTimeout,clearTimeout,fetch:syncFetch,localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)}});
+ vm.runInContext(src,sandbox);const evalIn=x=>vm.runInContext(x,sandbox);
+ evalIn('draw=x=>x;setStage=x=>S.stage=x;localStorage.setItem(SYNC_KEY_STORAGE,"LOCAL_TEST_SYNC");');
+ return {sandbox,evalIn};
+}
+const mac=device(),phone=device();
+mac.sandbox.archivedJson=archivedJson;mac.evalIn('S=JSON.parse(archivedJson);save()');
+check('archive locale hors missions actives',mac.evalIn('archivedMissionList().length===1&&activeMissionList().length===0'));
+await mac.evalIn('syncCentralMissions()');check('dossier final expédié au serveur simulé',central.size===1);
+await phone.evalIn('syncCentralMissions()');check('second appareil récupère archive et les deux passages',phone.evalIn('archivedMissionList().length===1&&archivedMissionList()[0].state.passageHistory.length===2'));
+phone.evalIn('openArchivedMission("TEST-RELAIS-SUIVRE")');check('réouverture depuis second appareil, statut et preuve conservés',phone.evalIn('S.stage==="ARCHIVE"&&S.paymentEvidence.reference==="TEST_PAYMENT_123"&&!!S.archiveVerifiedAt&&S.passageHistory.length===2'));
 console.log(n+' tests chaîne hors production réussis');
 })().catch(e=>{console.error(e);process.exit(1)});
