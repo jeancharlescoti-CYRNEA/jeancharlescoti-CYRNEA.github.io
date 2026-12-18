@@ -260,7 +260,7 @@ const B2B_TALLY_MISSION={
   "PRÉSENCE LOGISTIQUE B2B":"PRÉSENCE LOGISTIQUE B2B - 169 € HT",
   "GESTES SIMPLES SUR SITE B2B":"GESTES SIMPLES SUR SITE B2B - 169 € HT"
 };
-function b2bCommercialMissionName(name){const labels={"VOIR RELAIS":"VOIR & DÉCIDER","SUIVRE":"SUIVRE L’ÉVOLUTION SUR PLACE","VISITE TERRAIN PILOTÉE":"VISITE DE SITE","PRÉSENCE PROJET":"PRÉSENCE — 1 H 15","PRÉSENCE PROJET ÉTENDUE":"PRÉSENCE — 3 H","SUIVI DE PROJET - 2 PASSAGES":"OBSERVATIONS COMPARATIVES — 2 PASSAGES","CONTINUITÉ PROJET":"OBSERVATIONS COMPARATIVES — 3 PASSAGES","ACCÈS B2B":"DONNER ACCÈS","REMISE CLÉ / BADGE B2B":"REMISE CLÉ / BADGE","RÉCUPÉRATION CLÉ / BADGE B2B":"RÉCUPÉRATION CLÉ / BADGE","PRÉSENCE LOGISTIQUE B2B":"PRÉSENCE LOGISTIQUE","GESTES SIMPLES SUR SITE B2B":"GESTES SIMPLES SUR SITE","CLÉS — 2 PASSAGES":"REMETTRE PUIS RÉCUPÉRER VOS CLÉS (OU L’INVERSE)","CLÉS — 2 PASSAGES B2B":"RÉCUPÉRER ET REMETTRE DES CLÉS — 2 PASSAGES","REMISE ET RÉCUPÉRATION CLÉ / BADGE B2B":"RÉCUPÉRER ET REMETTRE DES CLÉS — 2 PASSAGES"};return labels[name]||name}
+function b2bCommercialMissionName(name){if(typeof presence15==="function"&&presence15()&&presence15Cfg()?.mission===name)return presence15Cfg().label;const labels={"VOIR RELAIS":"VOIR & DÉCIDER","SUIVRE":"SUIVRE L’ÉVOLUTION SUR PLACE","VISITE TERRAIN PILOTÉE":"VISITE DE SITE","PRÉSENCE PROJET":"PRÉSENCE — 1 H 15","PRÉSENCE PROJET ÉTENDUE":"PRÉSENCE — 3 H","SUIVI DE PROJET - 2 PASSAGES":"OBSERVATIONS COMPARATIVES — 2 PASSAGES","CONTINUITÉ PROJET":"OBSERVATIONS COMPARATIVES — 3 PASSAGES","ACCÈS B2B":"DONNER ACCÈS","REMISE CLÉ / BADGE B2B":"REMISE CLÉ / BADGE","RÉCUPÉRATION CLÉ / BADGE B2B":"RÉCUPÉRATION CLÉ / BADGE","PRÉSENCE LOGISTIQUE B2B":"PRÉSENCE LOGISTIQUE","GESTES SIMPLES SUR SITE B2B":"GESTES SIMPLES SUR SITE","CLÉS — 2 PASSAGES":"REMETTRE PUIS RÉCUPÉRER VOS CLÉS (OU L’INVERSE)","CLÉS — 2 PASSAGES B2B":"RÉCUPÉRER ET REMETTRE DES CLÉS — 2 PASSAGES","REMISE ET RÉCUPÉRATION CLÉ / BADGE B2B":"RÉCUPÉRER ET REMETTRE DES CLÉS — 2 PASSAGES"};return labels[name]||name}
 function activeMissionKey(st=S){return String(st?.missionId||st?.draftKey||"")}
 function isActiveMissionState(st=S){
  return !!(st && st.result && String(st.result.mission||"").trim() && String(st.result.contract||"").trim() && st.stage!=="ARCHIVE");
@@ -572,7 +572,7 @@ function home(remember=true){
  ${active.length?`<div class="guideTitle">MISSIONS ACTIVES — ${active.length}</div><div class="choices">${cards}</div>`:`<div class="neutral">Aucune mission active enregistrée.</div>`}
  <div class="grid" style="margin-top:10px">
    <button class="choice" onclick="newMission()"><span class="missionName">NOUVELLE MISSION</span><span class="missionGoal">Créer un nouveau dossier sans supprimer les missions actives.</span></button>
-   <button class="choice" onclick="S.mode='CALLBACK';callback()"><span class="missionName">NOTER UN RAPPEL</span><span class="missionGoal">Nom, téléphone et motif en quelques secondes.</span></button>
+   <button class="choice" onclick="importPresencePaid()"><span class="missionName">IMPORTER UNE COMMANDE PRÉSENCE RÉGLÉE</span><span class="missionGoal">Référence du site ; aucun nouveau paiement.</span></button><button class="choice" onclick="S.mode='CALLBACK';callback()"><span class="missionName">NOTER UN RAPPEL</span><span class="missionGoal">Nom, téléphone et motif en quelques secondes.</span></button>
  </div>
  <div style="margin-top:12px"><button type="button" class="choice" style="width:100%;display:block;cursor:pointer" onclick="archivedMissions();return false;"><span class="missionName">MISSIONS ARCHIVÉES — ${archived.length}</span><span class="missionGoal">Consulter les dossiers clôturés conservés dans la base centrale.</span></button></div>
  <div style="margin-top:12px"><button type="button" class="choice" style="width:100%;display:block;cursor:pointer" onclick="openChangeRequests()"><span class="missionName">MODIFICATIONS DEMANDÉES AVANT PAIEMENT</span><span class="missionGoal">Demandes clients à requalifier, distinctes des missions confirmées.</span></button></div>
@@ -804,11 +804,253 @@ function saveIdentityV4(){
  if(!S.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S.email))return alert("Adresse e-mail valide requise.");
  if(!S.city)return alert("Choisissez la commune du bien / site de la mission.");
  S.sectorRevision="20261212";
+ if(S.caller==="B2B"&&!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady){S.presenceRevision="20261218";S.result=null;S.obj="";S.multiSlots=[];S.multiDraft={};S.tallyReference="";S.presenceIntentFingerprint="";S.presenceServerUrl="";}
  if(S.caller==="OWNER"){if(!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady){S.relaisRevision="20261218";S.result=null;S.obj="";S.multiSlots=[];S.multiDraft={};S.tallyReference="";}S.relaisV21=true;S.relaisLieuType=document.getElementById("relaisLieuType")?.value||"";S.relaisQuote=null;}
  needs();
 }
 
-/* RELAIS V23 — révision par dossier, catalogue historique et PRÉSENCE conservés. */
+/* PRÉSENCE ENTREPRISES V15 — catalogue du Bridge, sans modifier les anciens dossiers. */
+const PRESENCE15_BRIDGE="https://cyrnea-b2b-intent-bridge.jeancharles-coti.workers.dev/intent";
+const PRESENCE15_LOCAL={"porto-vecchio":"Porto-Vecchio","sotta":"Sotta","muratello":"Muratello","trinite":"Trinité","lecci":"Lecci","cala-rossa":"Cala Rossa","saint-cyprien":"Saint-Cyprien","sainte-lucie-pinarello":"Sainte-Lucie-de-Porto-Vecchio / Pinarello"};
+const PRESENCE15_DOC={...PRESENCE15_LOCAL,figari:"Figari",bonifacio:"Bonifacio",fautea:"Fautéa",tarco:"Tarco",favone:"Favone",solenzara:"Solenzara"};
+const PRESENCE15_EXT={...PRESENCE15_DOC,travo:"Travo",ghisonaccia:"Ghisonaccia"};
+const PRESENCE15_NEEDS={BVISIT:"visite",BPROJECT:"projet",BEXT:"etendue",BSUIVI2:"suivi2",BACCESS:"acces",BGESTES:"gestes",BSTAY:"logistique"};
+function presence15(){return S.presenceRevision==="20261218"&&S.caller==="B2B"&&(!S.result?.contract||S.result.contract==="PRÉSENCE ENTREPRISES")}
+function presence15Cfg(){return PRESENCE15_CATALOG[S.result?.site_type]}
+function presence15Pair(){return presence15()&&S.result?.site_type==="remise_recuperation"}
+function presence15Suivi(){return presence15()&&S.result?.site_type==="suivi2"}
+function modernArchive(){return relais23()||presence15()}
+function presence15Area(city,type){
+ const k=relaisCityKey(city),alias=["saintelucie","sainteluciedeportovecchio","pinarello","sainteluciepinarello","sainteluciedeportovecchiopinarello"].includes(k)?"sainteluciepinarello":k==="sarisolenzara"?"solenzara":k;
+ const cfg=PRESENCE15_CATALOG[type];if(!cfg)return "";
+ const area=cfg.family==="logistics"?PRESENCE15_LOCAL:type==="etendue"?PRESENCE15_EXT:PRESENCE15_DOC;
+ return Object.keys(area).find(c=>relaisCityKey(c)===alias||relaisCityKey(area[c])===alias)||"";
+}
+function presence15City(code){return PRESENCE15_EXT[code]||""}
+function presence15CityOptions(area=PRESENCE15_EXT){return '<option value="">— Sélectionnez —</option>'+Object.values(area).map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("")+'<option value="__OTHER__">Autre lieu — à vérifier</option>'}
+function presence15Needs(){
+ const list=Object.entries(PRESENCE15_NEEDS).filter(([k,t])=>presence15Area(S.city,t)).map(([k,t])=>[k,PRESENCE15_CATALOG[t].label,PRESENCE15_CATALOG[t].base+" € HT — "+PRESENCE15_CATALOG[t].cap,"STANDARD"]);
+ if(presence15Area(S.city,"remise"))list.push(["BKEYS","CLÉS / BADGES","109 € HT un passage ; 199 € HT deux passages.","STANDARD"]);
+ list.push(["BOTHER","Autre demande","À qualifier sans prix ni paiement automatique.","STANDARD"]);
+ return draw('<div class="card"><h1>Étape 2 — Mission PRÉSENCE</h1><div class="choices">'+list.map(x=>needButton(...x)).join("")+'</div></div>');
+}
+function presence15Sub(){
+ if(S.need==="BKEYS"||(S.need==="BLOG"&&S.sub==="KEY_MENU")){S.need="BLOG";return draw('<div class="card"><h1>Clés et badges</h1>'+[["KEY_GIVE","REMETTRE — 109 € HT"],["KEY_GET","RÉCUPÉRER — 109 € HT"],["KEY_BOTH","DEUX PASSAGES — 199 € HT"]].map(([sub,label])=>'<button class="choice" onclick="S.sub=&quot;'+sub+'&quot;;classify()">'+label+'</button>').join("")+'</div>')}
+ if(S.need==="BOTHER")return draw('<div class="card"><h1>Demande hors catalogue</h1><div class="notice">Aucun paiement automatique. Contact direct pour qualification ; les missions hors secteur ne sont pas proposées.</div><button class="btn ghost" onclick="needs()">RETOUR</button></div>');
+ return presence15Classify();
+}
+function presence15Classify(){
+ const original=S.need;let type=PRESENCE15_NEEDS[original]||({ACCESS:"acces",GESTES:"gestes",STAY:"logistique",KEY_GIVE:"remise",KEY_GET:"recuperation",KEY_BOTH:"remise_recuperation"}[S.sub]);
+ if(!type||!PRESENCE15_CATALOG[type]){S.result={status:"HORS PÉRIMÈTRE",mission:"MISSION NON PROPOSÉE",price:"—",cap:"—",contract:"PRÉSENCE ENTREPRISES"};return showResult()}
+ const cfg=PRESENCE15_CATALOG[type],code=presence15Area(S.city,type);
+ if(cfg.family==="logistics"){S.need="BLOG";S.sub={acces:"ACCESS",gestes:"GESTES",logistique:"STAY",remise:"KEY_GIVE",recuperation:"KEY_GET",remise_recuperation:"KEY_BOTH"}[type]}
+ S.result={status:code?"PROPOSER":"HORS PÉRIMÈTRE",mission:cfg.mission,price:code?cfg.base+" € HT":"—",cap:cfg.cap,contract:"PRÉSENCE ENTREPRISES",rest:cfg.rest,site_type:type,...(cfg.count?{multi:true,passages:cfg.count}:{})};
+ S.obj=cfg.object+" — Commune déclarée : "+presence15City(code);
+ return showResult();
+}
+function presence15SlotPrice(date,time,type){
+ const cfg=PRESENCE15_CATALOG[type],t=normalizeTime4(time);
+ if(!cfg||!validateMissionTimeRules(date,t).ok)throw Error("Créneau invalide ou passé.");
+ const mins=Number(t.slice(0,2))*60+Number(t.slice(3)),a=autoConstraints(date,t);
+ if(cfg.family==="logistics"&&(mins<480||mins>1125))throw Error("Mission pratique hors plage 08 h–18 h 45 : contact direct.");
+ const mode=mins<480||mins>=1260?"night":a.sunday?"sunday":mins>=1140?"evening":a.priority?"priority":"standard";
+ return {mode,surcharge:mode==="night"?120:mode==="standard"?0:50};
+}
+function presence15PairSlot(){
+ setStage("CRÉNEAU");
+ const saved=S.presencePair||{};
+ return draw('<div class="card"><h1>Deux rendez-vous de clés</h1><div class="field"><label>Ordre des échanges</label><select id="p15seq"><option value="remise_recuperation">Remise puis récupération</option><option value="recuperation_remise">Récupération puis remise</option></select></div><div class="field"><label>Lieu du second passage</label><select id="p15same"><option value="oui">Même lieu</option><option value="non">Deux lieux distincts</option></select><select id="p15city2">'+presence15CityOptions(PRESENCE15_LOCAL)+'</select></div><div class="field"><label>Passage 1</label><input id="p15d1" type="date" value="'+esc(saved.date||todayLocalISO())+'"><input id="p15t1" type="time" step="900" value="'+esc(saved.time||"10:00")+'"></div><div class="field"><label>Passage 2</label><input id="p15d2" type="date" value="'+esc(saved.date2||todayLocalISO())+'"><input id="p15t2" type="time" step="900" value="'+esc(saved.time2||"11:00")+'"></div><div class="notice">Confirmer chaque rendez-vous ; 30 min minimum entre passages au même lieu, 60 min pour deux lieux distincts. Vérifier le temps de trajet réel.</div><button class="btn primary" onclick="presence15ConfirmPair()">VÉRIFIER LES DEUX CRÉNEAUX</button></div>');
+}
+function presence15ConfirmPair(){
+ try{
+ const get=id=>document.getElementById(id)?.value||"",sequence=get("p15seq"),same_place=get("p15same"),commune=presence15Area(S.city,"remise"),commune2=same_place==="oui"?commune:presence15Area(get("p15city2"),"remise");
+ if(!commune||!commune2||!["remise_recuperation","recuperation_remise"].includes(sequence)||!["oui","non"].includes(same_place))throw Error("Deux lieux et ordre à vérifier.");
+ const date=get("p15d1"),time=get("p15t1"),date2=get("p15d2"),time2=get("p15t2");
+ const a=presence15SlotPrice(date,time,"remise"),b=presence15SlotPrice(date2,time2,"remise");
+ if(localDateTime(date2,time2)-localDateTime(date,time)<(same_place==="oui"?30:60)*60000)throw Error("Second passage trop proche du premier.");
+ S.presencePair={sequence,same_place,commune,commune2,date,time,date2,time2};
+ S.date=date;S.slot=time;S.multiSlots=[{index:1,date,time,surcharge:a.surcharge,label:a.mode},{index:2,date:date2,time:time2,surcharge:b.surcharge,label:b.mode}];
+ S.result.price=(199+a.surcharge+b.surcharge)+" € HT";S.result.availabilityLabel="Deux passages — majorations individualisées";
+ S.obj=presence15Cfg().object+" — Passage 1 : "+presence15City(commune)+" ; passage 2 : "+presence15City(commune2)+(same_place==="oui"?" (même lieu)":" (deux lieux distincts)");
+ save();return showManualMultiReview();
+ }catch(e){alert(e.message)}
+}
+function presence15Schedule(){
+ if(presence15Pair()){const p=S.presencePair;if(!p)return "";const a=p.sequence==="remise_recuperation"?["Remise","Récupération"]:["Récupération","Remise"];return a[0]+": "+p.date+" "+p.time+" | "+a[1]+": "+p.date2+" "+p.time2}
+ return S.date+" "+displayTime4(S.slot);
+}
+function presence15TallyMission(){const cfg=presence15Cfg();return cfg?cfg.mission+" - "+cfg.base+" € HT":""}
+async function presence15Register(){
+ const cfg=presence15Cfg(),type=S.result?.site_type,commune=presence15Area(S.city,type);
+ if(!cfg||!commune||S.result.status!=="PROPOSER"||S.result.isQuote||S.result.mission!==cfg.mission||S.result.cap!==cfg.cap)throw Error("Mission V15 invalide.");
+ if(S.paymentEvidence||S.paymentStatus==="PAID_CONFIRMED")throw Error("Commande déjà payée : aucune nouvelle référence.");
+ const a=presence15SlotPrice(S.date,S.slot,type);
+ let body={type,commune,date:S.date,time:displayTime4(S.slot),requested_mode:a.mode};
+ let expected=cfg.base+a.surcharge;
+ if(presence15Pair()){
+  const p=S.presencePair;if(!p||p.commune!==commune||!PRESENCE15_LOCAL[p.commune2]||p.date!==S.date||p.time!==S.slot||S.multiSlots?.length!==2)throw Error("Deux créneaux et communes obligatoires.");
+  body={...body,...p,requested_mode:"combined"};expected=199+a.surcharge+presence15SlotPrice(p.date2,p.time2,type).surcharge;
+ }else if(presence15Suivi()&&(S.multiSlots?.length!==1||Number(S.multiSlots[0]?.index)!==1))throw Error("Seul le premier passage est réservé avant paiement.");
+ if(S.result.price!==expected+" € HT")throw Error("Tarif local à actualiser avant transmission.");
+ const reference=ensureTallyReference();body.pwa_reference=reference;
+ const fingerprint=JSON.stringify(body);
+ if(S.presenceIntentFingerprint&&S.presenceIntentFingerprint!==fingerprint)throw Error("Référence déjà utilisée : annuler l’ancienne demande avant d’en créer une autre.");
+ S.presenceIntentFingerprint=fingerprint;save();
+ const r=await fetch(PRESENCE15_BRIDGE,{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify(body),cache:"no-store"});
+ const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||"Bridge indisponible.");
+ const u=new URL(data.tally_url);
+ const expectedPath=presence15Pair()||presence15Suivi()||a.mode==="standard"?"/r/2EQWLD":"/r/RGp0PQ";
+ if(u.origin!=="https://tally.so"||u.pathname!==expectedPath||data.reference!==reference||data.site_commune!==presence15City(commune)||data.mission!==presence15TallyMission()||data.total_ht!==expected||Math.round(data.total_ttc*100)!==expected*120||u.searchParams.get("reference_temporaire")!==reference||u.searchParams.get("mission")!==data.mission||u.searchParams.get("objet")!==S.obj||u.searchParams.get("tarif")!==S.result.price||u.searchParams.get("creneau")!==presence15Schedule()||u.searchParams.get("availability_mode")!==body.requested_mode)throw Error("Réponse commerciale Bridge incohérente. Aucun lien transmis.");
+ if(presence15Pair()&&(data.site_commune_second!==presence15City(body.commune2)||data.lieux_differents!==(body.same_place==="oui"?"non":"oui")))throw Error("Deuxième lieu incohérent.");
+ u.searchParams.set("nom_client",S.name||"");u.searchParams.set("email_client",S.email||"");u.searchParams.set("telephone_client",S.phone||"");
+ S.presenceServerUrl=u.href;S.presenceFinancial={base_ht:data.base_ht,supplement_ht:data.supplement_ht,total_ht:data.total_ht,vat_euros:data.vat_euros,total_ttc:data.total_ttc};S.tallyIntentReady=true;save();return data;
+}
+
+const PRESENCE15_CATALOG=Object.freeze({
+ "visite": {
+  "family": "project",
+  "h24": true,
+  "base": 249,
+  "mission": "VISITE TERRAIN PILOTÉE",
+  "object": "Observer et documenter sur place les éléments définis par votre entreprise",
+  "label": "VISITE DE SITE",
+  "cap": "1 h",
+  "rest": "R1"
+ },
+ "projet": {
+  "family": "project",
+  "h24": true,
+  "base": 249,
+  "mission": "PRÉSENCE PROJET",
+  "object": "Observer et documenter sur place un jalon défini par votre entreprise",
+  "label": "PRÉSENCE À UN RDV OU UNE ÉTAPE CLÉ",
+  "cap": "1 h",
+  "rest": "R2"
+ },
+ "etendue": {
+  "family": "project",
+  "h24": true,
+  "base": 399,
+  "mission": "PRÉSENCE PROJET ÉTENDUE",
+  "object": "Observer et documenter sur place une séquence plus large liée à un même objectif",
+  "label": "PRÉSENCE PROLONGÉE",
+  "cap": "3 h",
+  "rest": "R2"
+ },
+ "suivi2": {
+  "family": "project",
+  "h24": true,
+  "base": 379,
+  "mission": "SUIVI DE PROJET - 2 PASSAGES",
+  "object": "Observer, documenter et comparer le même projet à deux moments clés",
+  "label": "SUIVI — 2 PASSAGES",
+  "cap": "1 h puis 30 min",
+  "rest": "R3",
+  "count": 2
+ },
+ "acces": {
+  "family": "logistics",
+  "h24": false,
+  "base": 109,
+  "mission": "ACCÈS B2B",
+  "object": "Accueillir l’intervenant désigné, rester présent pendant l’opération courte, refermer les lieux après son départ et confirmer l’exécution, en 30 minutes maximum au total, attente éventuelle comprise",
+  "label": "DONNER ACCÈS",
+  "cap": "30 min",
+  "rest": "R0"
+ },
+ "remise": {
+  "family": "logistics",
+  "h24": false,
+  "base": 109,
+  "mission": "REMISE CLÉ / BADGE B2B",
+  "object": "Remettre ponctuellement une clé ou un badge à une personne désignée",
+  "label": "REMETTRE DES CLÉS",
+  "cap": "30 min",
+  "rest": "R0"
+ },
+ "recuperation": {
+  "family": "logistics",
+  "h24": false,
+  "base": 109,
+  "mission": "RÉCUPÉRATION CLÉ / BADGE B2B",
+  "object": "Récupérer ponctuellement une clé ou un badge auprès d’une personne désignée",
+  "label": "RÉCUPÉRER DES CLÉS",
+  "cap": "30 min",
+  "rest": "R0"
+ },
+ "logistique": {
+  "family": "logistics",
+  "h24": false,
+  "base": 169,
+  "mission": "PRÉSENCE LOGISTIQUE B2B",
+  "object": "Accueillir l’intervenant ou le livreur désigné, rester présent pendant l’opération, refermer les lieux après son départ et confirmer l’exécution, en 1 heure maximum au total, attente éventuelle comprise",
+  "label": "PRÉSENCE LOGISTIQUE",
+  "cap": "1 h",
+  "rest": "R0"
+ },
+ "remise_recuperation": {
+  "family": "logistics",
+  "h24": false,
+  "base": 199,
+  "mission": "REMISE ET RÉCUPÉRATION CLÉ / BADGE B2B",
+  "object": "Deux passages distincts de 30 minutes maximum pour remettre et récupérer une clé ou un badge, dans l’ordre choisi par votre entreprise",
+  "label": "CLÉS — 2 PASSAGES",
+  "cap": "2 × 30 min",
+  "rest": "R0",
+  "count": 2
+ },
+ "gestes": {
+  "family": "logistics",
+  "h24": false,
+  "base": 169,
+  "mission": "GESTES SIMPLES SUR SITE B2B",
+  "object": "Effectuer un geste simple défini et autorisé par votre entreprise sur un équipement accessible, en 1 heure maximum, sans diagnostic ni réparation ni garantie de remise en fonctionnement",
+  "label": "GESTES SIMPLES",
+  "cap": "1 h",
+  "rest": "R0"
+ }
+});
+
+function presence15ImportState(c){
+ const type=Object.keys(PRESENCE15_CATALOG).find(t=>{const x=PRESENCE15_CATALOG[t];return x.mission+" - "+x.base+" € HT"===c.mission}),cfg=PRESENCE15_CATALOG[type];
+ if(!cfg||!GATEWAY_REF_RE.test(c.reference)||!presence15Area(c.site_commune,type)||c.base_ht!==cfg.base||!Number.isInteger(c.total_ht)||c.price_text!==c.total_ht+" € HT"||c.payment?.amount_cents!==c.total_ht*120||Math.round(c.total_ttc*100)!==c.total_ht*120||!c.payment.reference)throw Error("Données de commande incohérentes.");
+ const pair=type==="remise_recuperation";
+ let slots=[],presencePair;
+ if(pair){
+   const m=c.schedule.match(/^(Remise|Récupération): (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \| (Remise|Récupération): (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/);
+   const sequence=c.sequence,first=presence15Area(c.site_commune_first,type),second=presence15Area(c.site_commune_second,type);
+   if(!m||!first||!second||!["remise_recuperation","recuperation_remise"].includes(sequence)||m[1]==m[4])throw Error("Double rendez-vous incohérent.");
+   presencePair={sequence,same_place:c.lieux_differents==="oui"?"non":"oui",commune:first,commune2:second,date:m[2],time:m[3],date2:m[5],time2:m[6]};
+   slots=[{index:1,date:m[2],time:m[3],label:"Payé"},{index:2,date:m[5],time:m[6],label:"Payé"}];
+ }else{
+   const m=c.schedule.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/);if(!m)throw Error("Créneau incohérent.");
+   slots=[{index:1,date:m[1],time:m[2],surcharge:c.supplement_ht,label:c.availability_mode}];
+ }
+ const need=cfg.family==="logistics"?"BLOG":Object.keys(PRESENCE15_NEEDS).find(k=>PRESENCE15_NEEDS[k]===type);
+ const sub=cfg.family==="logistics"?{acces:"ACCESS",gestes:"GESTES",logistique:"STAY",remise:"KEY_GIVE",recuperation:"KEY_GET",remise_recuperation:"KEY_BOTH"}[type]:"STD";
+ return {stage:"RÉSERVATION",mode:"FULL",caller:"B2B",universe:"PRÉSENCE",presenceRevision:"20261218",draftKey:key(),missionId:"",name:c.customer_company||c.customer_name,email:c.customer_email,phone:c.customer_phone,city:c.site_commune,need,sub,result:{status:"PROPOSER",mission:cfg.mission,site_type:type,cap:cfg.cap,rest:cfg.rest,price:c.price_text,contract:"PRÉSENCE ENTREPRISES",availabilityLabel:c.availability_label,...(cfg.count?{multi:true,passages:cfg.count}:{})},obj:c.object,date:slots[0].date,slot:slots[0].time,multiSlots:cfg.count?slots:[],presencePair,availability:{},prep:{},passage:1,terrainMedia:[],passageHistory:[],tallyReference:c.reference,tallyIntentReady:true,presenceFinancial:{base_ht:c.base_ht,supplement_ht:c.supplement_ht,total_ht:c.total_ht,vat_euros:c.vat_euros,total_ttc:c.total_ttc},presenceSiteEvidence:{created_at:c.created_at,validated_at:c.validated_at,legal_access_evidence:c.legal_access_evidence,contact:c.customer_name},paymentStatus:"PAID_PENDING_CONFIRMATION",paymentEvidence:{reference:c.payment.reference,amount:moneyPresence(c.total_ht),method:"PREUVE_SERVEUR",provider:c.payment.provider,checkedAt:c.payment.verified_at||nowStamp()},history:["ACCUEIL","RÉSERVATION"]};
+}
+function moneyPresence(ht){return euro(ht)+" HT + "+euro(ht*.2)+" TVA = "+euro(ht*1.2)+" TTC"}
+async function importPresencePaid(){
+ const input=prompt("Référence de paiement PRÉSENCE (D-...) :","");
+ if(input===null)return;
+ const reference=input.trim().toUpperCase(),k=getSyncKey();
+ if(!GATEWAY_REF_RE.test(reference)||!k)return alert("Référence valide et clé de synchronisation CYRNEA requises.");
+ try{
+  persistActiveSnapshot(S);
+  await syncCentralMissions();
+  const prior=Object.entries(loadActiveMissionMap()).find(([_,x])=>x.tallyReference===reference);
+  if(prior)return prior[1].stage==="ARCHIVE"?openArchivedMission(prior[0]):resumeStoredMission(prior[0]);
+  const r=await fetch(PAYMENT_GATEWAY_URL+"/presence-paid-intent",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+k},body:JSON.stringify({reference}),cache:"no-store"});
+  const data=await r.json();if(!r.ok||!data.ok||data.command?.reference!==reference)throw Error(data.error||"Commande introuvable.");
+  const next=presence15ImportState(data.command);
+  if(!confirm("Importer "+next.name+" — "+next.result.price+" — "+data.command.schedule+" ? Le paiement est vérifié, le rendez-vous reste à confirmer."))return;
+  S=next;STAGE_VIEWS={};NAV=[];LAST_VIEW=null;REACHED_STAGES=new Set(S.history);save();
+  postPaymentDecision();
+ }catch(e){alert("Import refusé : "+String(e.message||e)+". Aucune nouvelle commande ni paiement.")}
+}
+
+/* RELAIS V23 — révision par dossier. */
 const RELAIS23_CATALOG=Object.freeze({
  artisan_acces:{mission:"RELAIS SIMPLE",object:"Accueillir votre professionnel — jusqu’à 30 minutes",price:109,cap:"30 min",rest:"R0"},
  artisan_presence:{mission:"RELAIS",object:"Accueillir votre professionnel — 1 heure environ",price:149,cap:"1 h",rest:"R0"},
@@ -835,7 +1077,7 @@ function relais23Area(city,mission){
  return [...RELAIS23_COMMON,...(["VOIR RELAIS","SUIVRE"].includes(mission)?RELAIS23_EXTENDED:[])].find(x=>relaisCityKey(x)===canonical)||"";
 }
 function relais23CityOptions(){return '<option value="">— Sélectionnez le lieu de mission —</option>'+RELAIS23_CITIES.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("")+'<option value="__OTHER__">Ailleurs en Corse — hors secteur RELAIS</option>'}
-function refreshIdentityCityOptions(){const city=document.getElementById("city");if(!city)return;const value=city.value;city.innerHTML=document.getElementById("c")?.value==="B2B"?RELAIS23_B2B_CITY_OPTIONS:relais23CityOptions();if(Array.from(city.options).some(o=>o.value===value))city.value=value;toggleOtherCity()}
+function refreshIdentityCityOptions(){const city=document.getElementById("city");if(!city)return;const value=city.value;city.innerHTML=document.getElementById("c")?.value==="B2B"?presence15CityOptions():relais23CityOptions();if(Array.from(city.options).some(o=>o.value===value))city.value=value;toggleOtherCity()}
 function relais23Needs(){
  const local=!!relais23Area(S.city,"RELAIS"),extended=!!relais23Area(S.city,"VOIR RELAIS");
  if(!extended)return draw('<div class="card"><h1>Hors secteur RELAIS</h1><div class="stop">Aucune mission ni réservation payable à cette destination.</div><button class="btn ghost" onclick="identify()">REVOIR LA COMMUNE</button></div>');
@@ -871,6 +1113,7 @@ function relais23Classify(){
  return showResult();
 }
 function gatewayScheduleText(){
+ if(presence15())return presence15Schedule();
  if(relais23Suivre()){const first=(S.multiSlots||[]).find(p=>Number(p.index)===1);return first?first.date+" "+displayTime4(first.time):""}
  return scheduleText();
 }
@@ -930,6 +1173,7 @@ function needButton(v,name,goal,tag){
  return `<button class="${cls}" onclick="S.need='${v}';sub()"><span class="missionName">${esc(name)}</span><span class="missionGoal">${esc(goal)}</span></button>`;
 }
 function needs(){
+ if(presence15())return presence15Needs();
  if(relais23())return relais23Needs();
  const coverage=S.caller==="B2B"?"":S.sectorRevision==="20261212"?(relaisLocalMap()[relaisCityKey(S.city)]?"INCLUS":relaisExtendedMap()[relaisCityKey(S.city)]?"EXTENDED":"DEVIS"):zoneCoverage();
  const list=S.caller==="B2B"?b2bNeeds:coverage==="EXTENDED"?relaisNeeds.filter(x=>["SEE","FOLLOW","OTHER"].includes(x[0])):coverage==="DEVIS"?[["SEE","VOIR & DÉCIDER","Observation factuelle — sur devis préalable, sans paiement.","VIEW"],["FOLLOW","SUIVRE L’ÉVOLUTION SUR PLACE","Deux ou trois observations — sur devis préalable, sans paiement.","STANDARD"],["OTHER","Autre demande","À qualifier ; AGIR et CLÉS non proposés hors secteur.","STANDARD"]]:coverage==="À VÉRIFIER"?relaisNeeds.map(([v,n,g,t])=>[v,n,"Secteur à confirmer avant tout tarif ou commande.",t]):relaisNeeds;
@@ -957,6 +1201,7 @@ const subs={
 };
 
 function sub(){
+ if(presence15())return presence15Sub();
  if(relais23())return relais23Sub();
  if(S.caller==="OWNER" && S.need==="KEY_SINGLE"){
    return draw(`<div class="card"><h1>REMETTRE OU RÉCUPÉRER VOS CLÉS</h1>
@@ -1013,6 +1258,7 @@ function sub(){
 // PRÉSENCE B2B : secteurs validés au 16/11/2026.
 // Les zones incertaines ne déclenchent ni tarif fixe ni paiement.
 function b2bCoverage(city,mission=S.result?.mission){
+ if(presence15())return presence15Area(city,S.result?.site_type||Object.keys(PRESENCE15_CATALOG).find(t=>PRESENCE15_CATALOG[t].mission===mission))?"INCLUS":"HORS PÉRIMÈTRE";
  if(S.sectorRevision==="20261212"){
  const k=relaisCityKey(city);if(!k)return "À VÉRIFIER";
  return relaisLocalMap()[k]||["figari","bonifacio"].includes(k)||(!isB2BLogisticsMission(mission)&&relaisExtendedMap()[k])?"INCLUS":"DEVIS";
@@ -1071,6 +1317,7 @@ function zoneCoverage(){
 function zone(){return zoneCoverage()==="INCLUS"}
 function voir(){return {status:"PROPOSER",mission:"VOIR RELAIS",price:"260 € TTC",cap:"1 h",contract:"RELAIS",rest:"R1_RELAIS"}}
 function classify(){
+ if(presence15())return presence15Classify();
  if(relais23())return relais23Classify();
  let r={status:"À CLARIFIER",mission:"À CLARIFIER",price:"-",cap:"-",contract:"À DÉTERMINER",rest:""};
  if(S.caller==="B2B"){
@@ -1191,6 +1438,7 @@ function objectOptions(){
   return out;
 }
 function objectSelector(){
+ if(presence15()&&presence15Cfg())return '<div class="field"><label>Objet de la mission</label><div class="neutral">'+esc(S.obj)+'</div><div class="muted">Les consignes seront précisées par l’entreprise dans Tally.</div></div>';
  if(relais23()&&relais23Cfg())return '<div class="field"><label>Objet de la mission</label><div class="neutral">'+esc(relais23Cfg().object)+'</div><div class="muted">Les consignes précises seront renseignées par le client dans Tally.</div></div>';
   const opts=objectOptions();
   return `<div class="field"><label>Objet précis de la mission</label>
@@ -1207,6 +1455,7 @@ function toggleOtherObject(){
   if(s&&w)w.classList.toggle("hidden",s.value!=="__OTHER__");
 }
 function saveObject(){
+ if(presence15()&&presence15Cfg()){save();return true;}
  if(relais23()&&relais23Cfg()){S.obj=relais23Cfg().object;return true;}
   const s=document.getElementById("objchoice");
   if(!s)return false;
@@ -1268,6 +1517,7 @@ function paymentAmountText(){
   return p.b2b?euro(p.ttc)+" TTC":p.raw;
 }
 function scheduleText(){
+ if(presence15Pair()&&S.presencePair)return presence15Schedule();
   if(S.result?.multi && Array.isArray(S.multiSlots)){
     const known=S.multiSlots.map(p=>`Jalon ${p.index}: ${p.date} ${displayTime4(p.time)} (${p.label})`);
     const missing=Math.max(0,plannedPassageCount()-S.multiSlots.length);
@@ -1277,6 +1527,7 @@ function scheduleText(){
   return `${S.date||"-"} ${displayTime4(S.slot)||""}`.trim();
 }
 function missionPhoneScript(){
+ if(presence15()&&presence15Cfg())return S.result.status==="PROPOSER"?presence15Cfg().label+" — "+S.result.price+" pour "+S.result.cap+". Créneau soumis à confirmation CYRNEA.":"Mission non proposée dans ce secteur.";
   const m=S.result?.mission||'';
   if(S.result?.status==='À CLARIFIER') return "Je préfère ne pas vous annoncer une prestation au hasard. Je note votre demande et je vous rappelle pour la qualifier précisément.";
   if(S.result?.status==='HORS PÉRIMÈTRE') return "Ce que vous me demandez ne correspond pas à une mission que CYRNEA peut réaliser. Je préfère ne pas vous induire en erreur.";
@@ -1643,6 +1894,7 @@ function nextQuarterInfo(){
   };
 }
 function nightAllowedForMission(mission){
+ if(presence15())return presence15Cfg()?.family==="project";
   const m=baseMissionName(String(mission||""));
   return ["PRÉSENCE PROJET","PRÉSENCE PROJET ÉTENDUE","SUIVI DE PROJET - 2 PASSAGES","CONTINUITÉ PROJET"].includes(m);
 }
@@ -1664,6 +1916,7 @@ function validateMissionTimeRules(dateStr,timeStr,label="créneau"){
  return validateFutureSlot(dateStr,timeStr,label);
 }
 function validateB2BShortHours(){
+ if(presence15()&&presence15Cfg()){try{presence15SlotPrice(S.date,S.slot,S.result.site_type);return true}catch{return false}}
  if(S.result?.contract!=="PRÉSENCE ENTREPRISES"||S.result?.multi)return true;
  const m=baseMissionName(S.result?.mission||"");
  const short=["VISITE TERRAIN PILOTÉE","ACCÈS B2B","REMISE CLÉ / BADGE B2B","RÉCUPÉRATION CLÉ / BADGE B2B","PRÉSENCE LOGISTIQUE B2B","GESTES SIMPLES SUR SITE B2B"];
@@ -1918,6 +2171,7 @@ function b2bExceptionalBaseSlot(){
  return mins<480||mins>1125;
 }
 function availabilityPricing(){
+ if(presence15()){const cfg=presence15Cfg(),a=presence15SlotPrice(S.date,S.slot,S.result.site_type);S.result.price=(cfg.base+a.surcharge)+" € HT";S.result.availabilityLabel=a.mode+" — confirmation humaine";S.availability={priority:a.mode==="priority",evening:a.mode==="evening",night:a.mode==="night",sunday:a.mode==="sunday"};if(presence15Suivi())S.multiSlots=[{index:1,date:S.date,time:S.slot,surcharge:a.surcharge,label:a.mode}];return;}
   if(!assertVoirContractInvariant())return;
   let m=baseMissionName(S.result.mission);
   refreshCalendarConstraints();
@@ -2071,7 +2325,8 @@ function confirmSlot(){
 function slot(){
  if(S.result?.contract==="RELAIS"&&!S.missionId&&!S.paymentEvidence&&relaisCoverage(S.city)!=="INCLUS"&&!S.result.isQuote){S.result=relaisApplyArea(S.result);return showResult();}
  setStage("CRÉNEAU");
- const multi=S.result.multi;
+ if(presence15Pair())return presence15PairSlot();
+ const multi=S.result.multi&&!presence15Suivi();
 
  if(multi){
    const isB2B=S.result.contract==="PRÉSENCE ENTREPRISES";
@@ -2141,6 +2396,7 @@ function bookingPortalKind(){
  return S.result?.contract==="PRÉSENCE ENTREPRISES"?"B2B":"OWNERS";
 }
 function contractRef(){
+ if(presence15())return "CGS CYRNEA PRÉSENCE — ENTREPRISES V15 — 18/12/2026";
  if(relais23()&&S.result?.contract==="RELAIS")return "CGV RELAIS PROPRIÉTAIRE V23 CM2C — 18/12/2026";
  const c=S.result?.contract;
  if(S.sectorRevision==="20261212"&&c==="RELAIS")return "CGV RELAIS PROPRIÉTAIRE V22 CM2C — 12/12/2026";
@@ -2150,6 +2406,7 @@ function contractRef(){
  return "CGS CYRNEA PRÉSENCE — ENTREPRISES V13 — 15/11/2026";
 }
 function contractUrl(){
+ if(presence15())return "https://www.cyrneapresence.fr/docs/PRESENCE_ENTREPRISES_CGS_V15_2026-12-18.pdf";
  if(relais23()&&S.result?.contract==="RELAIS")return "https://www.relaisproprietaire.fr/docs/RELAIS_CGV_V23_CM2C_2026-12-18.pdf";
  const c=S.result?.contract;
  if(S.sectorRevision==="20261212"&&c==="RELAIS")return "https://www.relaisproprietaire.fr/docs/RELAIS_CGV_V22_CM2C_2026-12-12.pdf";
@@ -2218,6 +2475,7 @@ function tallyBaseUrl(){
  throw new Error("Ancienne commande propriétaires PRÉSENCE : aucune redirection vers le formulaire fermé. Nouvelle demande sur RELAIS.");
 }
 function tallyMissionValue(){
+ if(presence15())return presence15TallyMission();
  const m=String(S.result?.mission||"");
  if(S.result?.contract==="PRÉSENCE ENTREPRISES"){
    if(m==="CONTINUITÉ PROJET" && isHorsStandard())return "CONTINUITÉ PROJET - 1 190 € HT";
@@ -2244,6 +2502,7 @@ function ensureTallyReference(){
  return S.tallyReference;
 }
 function buildTallyUrl(){
+ if(presence15()){if(!S.tallyIntentReady||!S.presenceServerUrl)throw Error("Lien Bridge V15 non enregistré.");return S.presenceServerUrl;}
  const ref=ensureTallyReference();
  const q=new URLSearchParams();
  q.set("mission",tallyMissionValue());
@@ -2353,6 +2612,7 @@ function validateB2BMultiBeforeGateway(){
  return true;
 }
 async function registerTallyIntent(){
+ if(presence15())return presence15Register();
  if(S.result?.contract==="RELAIS"&&!relais23())throw Error("Ancienne qualification RELAIS : conserver le dossier et créer une nouvelle demande V23 si nécessaire. Ne pas modifier une commande déjà payée.");
   if(S.result?.contract==="RELAIS"&&!relaisCanonicalCommune(S.city))throw Error("Paiement RELAIS interdit hors secteur forfaitaire ou secteur incertain. Requalifiez la demande.");
   if(S.result?.contract==="PRÉSENCE ENTREPRISES"&&zoneCoverage()!=="INCLUS")throw Error("Paiement PWA interdit : lieu hors secteur inclus ou à vérifier. Devis/étude préalable.");
@@ -2750,6 +3010,7 @@ function saveAccessIntake(){
 }
 
 function keysReadyForTerrain(){
+ if(presence15Pair()){const give=(S.presencePair.sequence==="remise_recuperation")===(Number(S.passage)===1);return !give||!!S.keyCustody?.receivedAt;}
  if(!hasKeyCustody())return true;
  if(isKeyMission()&&S.sub==="GET")return true;
  if(isB2BKeyCustody()&&((isB2BKeyMission()&&S.sub==="KEY_GET")||S.prep?.mode==="Clés à récupérer"))return true;
@@ -2795,7 +3056,7 @@ function saveKeysTracker(){
  S.keyCustody={source,receivedAt:received?(old.receivedAt||now):"",status,proof,tracking,deposit,
  returnAt:["PERSON","BOX","POST_DELIVERED"].includes(status)?(old.status===status&&old.returnAt?old.returnAt:now):"",
  sentAt:["POST_SENT","POST_DELIVERED"].includes(status)?(old.sentAt||now):""};
- save();if(S.departureAt)closeMission();else if(isB2BKeyCustody()&&S.arrivalAt)terrain();else ready();
+ save();if(S.departureAt){if(presence15Pair()&&Number(S.passage)===1)return restitution();closeMission();}else if(isB2BKeyCustody()&&S.arrivalAt)terrain();else ready();
 }
 
 function bookingHandoff(){
@@ -2886,6 +3147,7 @@ function recordFinancialEvidence(kind,amountText){
  return true;
 }
 function markBooked(){
+ if(presence15()&&S.paymentStatus==="PAID_CONFIRMED")return alert("Commande déjà payée et confirmée.");
  if(S.result?.contract==="RELAIS"&&(S.result.isQuote||S.result.status!=="PROPOSER"||!relaisCanonicalCommune(S.city)))return alert("Aucun paiement standard RELAIS ne peut être attesté pour cette demande.");
  if(routeKind()==="TALLY"){
    if(!S.tallyIntentReady||!GATEWAY_REF_RE.test(String(S.tallyReference||"")))
@@ -2937,7 +3199,7 @@ function postPaymentDecision(){
  setStage("RÉSERVATION");
  if(!GATEWAY_REF_RE.test(String(S.tallyReference||"")))ensureTallyReference();
  draw(`<div class="card"><h1>Paiement déclaré — décision humaine</h1>
-   <div class="stop"><b>⛔ NE PAS PARTIR EN MISSION</b><br>Le paiement a été attesté manuellement par l’opérateur. La PWA ne consulte pas directement le statut bancaire. Vérifier la transaction auprès du prestataire. Même payé, aucun créneau n’est confirmé automatiquement.</div>
+   <div class="stop"><b>⛔ NE PAS PARTIR EN MISSION</b><br>${presence15()&&S.paymentEvidence?.method==="PREUVE_SERVEUR"?"Paiement contrôlé par le Gateway ; aucune confirmation automatique du rendez-vous.":"Le paiement a été attesté manuellement par l’opérateur. Vérifier la transaction auprès du prestataire. Même payé, aucun créneau n’est confirmé automatiquement."}</div>
    <div class="row"><b>Mission</b><span>${esc(b2bCommercialMissionName(S.result?.mission||"-"))}</span></div>
    <div class="row"><b>Créneau demandé</b><span>${esc(scheduleText())}</span></div>
    <div class="row"><b>Référence</b><span>${esc(S.tallyReference||"-")}</span></div>
@@ -3038,7 +3300,7 @@ function toggleContactChoice(){
 function toggleDocsChoice(){
   const choice=document.querySelector('input[name="docsChoice"]:checked')?.value||"";
   const wrap=document.getElementById("docsUploadWrap");
-  if(wrap)wrap.classList.toggle("hidden",choice!=="OUI");
+  if(wrap)wrap.classList.toggle("hidden",choice!=="OUI"&&!(presence15()&&choice==="TALLY"));
 }
 
 function clientDocSuggestions(){
@@ -3116,15 +3378,15 @@ function preparationMission(){
  <div class="guideTitle">ÉTAPE 4</div><div class="bigQuestion">Faut-il emporter ou consulter un document ?</div>
  ${clientDocsPreview()}
  <div class="choices">${b2b?'<label class="choice"><input type="radio" name="docsChoice" value="TALLY" onchange="toggleDocsChoice()"> DÉJÀ TRANSMIS DANS TALLY</label>':""}<label class="choice"><input type="radio" name="docsChoice" value="OUI" onchange="toggleDocsChoice()"> OUI — ajouter un document / une photo</label><label class="choice"><input type="radio" name="docsChoice" value="AUCUN" onchange="toggleDocsChoice()"> NON — aucun document utile</label></div>
- <div class="field hidden" id="docsUploadWrap"><label>Ajouter les fichiers</label><input id="docs" type="file" multiple></div>
+ <div class="field hidden" id="docsUploadWrap"><label>Ajouter les fichiers ${presence15()?"(y compris les pièces Tally déjà téléchargées, si utiles au dossier final)":""}</label><input id="docs" type="file" multiple></div>
  <div class="guideTitle">ÉTAPE 5</div><div class="bigQuestion">${b2b?"Compléter le brief reçu dans Tally (si nécessaire) ?":"Une précision exceptionnelle ?"}</div>
  <button class="btn ghost" onclick="document.getElementById('prepExtra').classList.toggle('hidden')">${b2b?"AJOUTER UN COMPLÉMENT FACULTATIF":"AJOUTER UNE PRÉCISION"}</button>
  <div class="field hidden" id="prepExtra">${b2b?'<label>Points à documenter, questions ou liens utiles (facultatif)</label><textarea id="note" maxlength="4000" placeholder="Reporter uniquement les éléments utiles de la demande Tally."></textarea>':'<label>Précision courte</label><input id="note" maxlength="140">'}</div>
  <div class="operatorOnly">Avant de valider : vérifiez adresse, accès, contact éventuel et documents utiles. Une information issue de Tally doit être confirmée, pas ressaisie.</div>
- <button class="btn primary" onclick="collectPreparation()">MISSION PRÉPARÉE</button>
+ ${presence15()?'<label class="check"><input type="checkbox" id="p15rights"><span>J’ai vérifié les autorisations et consignes de Tally. Si le lieu est loué ou occupé, la personne autorisée accompagne CYRNEA pendant toute la mission. Aucun doute sur les droits d’accès.</span></label>':""}<button class="btn primary" onclick="collectPreparation()">MISSION PRÉPARÉE</button>
  </div>`);
 }
-function collectPreparation(){
+async function collectPreparation(){
  const b2b=S.caller==="B2B";
  const contactChoice=b2b?(document.querySelector('input[name="contactChoice"]:checked')?.value||""):"OPTIONNEL";
  const docsChoice=document.querySelector('input[name="docsChoice"]:checked')?.value||"";
@@ -3153,6 +3415,12 @@ function collectPreparation(){
  };
  if(!h.addr)return alert("Adresse exacte obligatoire.");
  if(b2b&&!h.mode)return alert("Choisissez le mode d'accès réellement prévu.");
+ if(presence15()&&!document.getElementById("p15rights")?.checked)return alert("Contrôle des droits d’accès obligatoire.");
+ if(presence15()){
+   try{const actual=[...(document.getElementById("docs")?.files||[])];if(actual.length)await saveTerrainMediaFiles(actual,{...S,passage:-Number(S.passage||1)});
+     h.docsStored=actual.map(f=>f.name);S.presenceAccessChecked=true;
+   }catch(e){return alert("Pièces de préparation non sauvegardées : "+e.message);}
+ }
  S.prep=h;
  save();
  if(getSyncKey())syncCentralMissions({silent:true}).catch(()=>{});
@@ -3175,7 +3443,7 @@ function b2bKeysIntake(){
  select("b2bKeyAvailable",[["","— Vérifier —"],["YES","OUI — disponibilité confirmée"],["NO","NON — clés indisponibles"],["UNKNOWN","JE NE SAIS PAS — non confirmé"]],p.keysAvailableConfirmed?"YES":""),
  '</div><div class="field"><label>Provenance / personne désignée (nom, contact)</label><input id="b2bKeyContact" value="'+esc(p.contact||"")+'"></div>',
  '<div class="field"><label>Destination convenue des clés après la mission</label>',
- select("b2bKeyReturn",[["","— Choisir —"],["PERSON","Remise à une personne désignée"],["BOX","Dépôt dans un dispositif autorisé"],["POST","Retour postal standard en France, inclus dans le tarif"]],p.returnMode||""),
+ select("b2bKeyReturn",[["","— Choisir —"],["PERSON","Remise à une personne désignée"],["BOX","Dépôt dans un dispositif autorisé"],...(presence15()?[]:[["POST","Retour postal standard en France, inclus dans le tarif"]])],p.returnMode||""),
  '</div><div class="field"><label>Destinataire ou emplacement précis de restitution</label><input id="b2bKeyReturnDetail" value="'+esc(p.returnDetail||"")+'"></div>',
  '<div class="warn"><b>⚠️ VIGILANCE — DISPONIBILITÉ DES CLÉS</b><br>NON ou JE NE SAIS PAS : ne pas déclarer la mission prête. Sous 24 h, des clés encore sur le continent ne garantissent pas l’accès.</div>',
  '<div class="notice">Tracer la réception et la restitution. Un courrier expédié ne vaut pas livraison confirmée.</div>',
@@ -3252,6 +3520,7 @@ function ready(){
  </div>`)
 }
 function startTerrainFromReady(){
+ if(presence15()&&(S.paymentStatus!=="PAID_CONFIRMED"||!["CONFIRMED","CONFIRMED_AFTER_ALTERNATIVE"].includes(S.decisionStatus)||!S.presenceAccessChecked))return alert("Paiement, confirmation humaine et autorisations d’accès requis.");
  if(S.paymentStatus==='REFUNDED')return alert('Mission remboursée : aucun départ terrain.');
  if(!accessAllowed()){alert('Accès non sécurisé : qualifier la solution avant de partir.');return isB2BKeyCustody()?b2bKeysIntake():accessIntake();}
  if(!keysReadyForTerrain())return alert('Clés non reçues : enregistrez la réception avant de partir.');
@@ -3300,7 +3569,7 @@ function showMissionDoc(kind){
     body=`<div class="row"><b>Modèle</b><span>${esc(p.rest)}</span></div>
       <div class="row"><b>Faits / actions terrain</b><span>${esc(S.facts||"Pas encore renseignés")}</span></div>
       <div class="row"><b>Incident / limite</b><span>${esc(S.incident||"Pas encore renseigné")}</span></div>
-      <div class="notice">La restitution est préparée depuis les données terrain dans la PWA. ${relais23()?"Le compte rendu PDF est disponible avec le dossier ZIP.":"L’export disponible est un dossier ZIP, et non un PDF créé automatiquement."}</div>`;
+      <div class="notice">La restitution est préparée depuis les données terrain dans la PWA. ${modernArchive()?"Le compte rendu PDF est disponible avec le dossier ZIP.":"L’export disponible est un dossier ZIP, et non un PDF créé automatiquement."}</div>`;
   }
   draw(`<div class="card"><h1>${kind==="fiche"?"Fiche mission":kind==="support"?"Documents / photos":"Restitution"}</h1>
     ${body}
@@ -3575,6 +3844,7 @@ function missionArchiveText(){
    "Restitution transmise (déclaration opérateur) : "+(S.restitutionSentAt||"Non attestée"),
    "Contrôle paiement initial : "+(S.paymentEvidence?.reference||"Non attesté localement"),
    ...(relais23()?["Référence réservation : "+(S.tallyReference||"-"),"Tarif de la commande : "+(S.result?.price||"-"),"Paiement (statut local) : "+(S.paymentStatus||"-"),"Preuve financière : "+(S.paymentEvidence?.method||"-"),"Confirmation humaine : "+(S.decisionStatus||"-"),"CGV : V23 CM2C — 18/12/2026"]:[]),
+   ...(presence15()?["CGS : V15 — 18/12/2026","Référence réservation : "+(S.tallyReference||"-"),"Tarif accepté : "+(S.result?.price||"-"),"Paiement (statut local) : "+(S.paymentStatus||"-"),"Détail financier HT / TVA / TTC : "+JSON.stringify(S.presenceFinancial||{}),"Majoration ultérieure : "+JSON.stringify(S.presenceFollowUp||{}),"Confirmation humaine : "+(S.decisionStatus||"-")]:[]),
    "Contrôle remboursement : "+(S.refundEvidence?.reference||"-"),
    "Historique terrain :",
    ...(Array.isArray(S.passageHistory)?S.passageHistory:[]).flatMap(p=>[
@@ -3583,6 +3853,7 @@ function missionArchiveText(){
      "  Faits : "+(p.facts||"-"),"  Incident : "+(p.incident||"-"),
     ...(p.reportAnswers||[]).map(x=>"  "+x.question+" : "+x.answer),
      "  Fichiers : "+(Array.isArray(p.media)?p.media.join(" ; "):"-"),
+     ...(presence15()?["  Adresse : "+(p.prep?.addr||"-"),"  Pièces de préparation : "+(p.prep?.docsStored||[]).join(" ; "),"  Documents Tally externes : "+(p.prep?.docsChoice==="TALLY"?"À consulter dans la soumission d’origine (non importés automatiquement)":"Non")]:[]),
      "  Prolongation : "+(p.overrun?.accepted?(p.overrun.total+" € "+p.overrun.base+" — "+(p.overrun.paymentStatus||"-")+" — justificatif : "+(p.overrun.paymentEvidence?.reference||"-")):"aucune")
    ]),
    "",
@@ -3598,7 +3869,7 @@ async function exportMissionArchive(){
  try{
    const enc=new TextEncoder();
    const entries=[];
-   if(relais23()){
+   if(modernArchive()){
      if(S.stage!=="ARCHIVE"){S.archiveExportAttemptAt="";S.archiveVerifiedAt="";S.relaisArchiveSignature="";save();}
      // La dernière restitution doit figurer dans le ZIP AVANT la clôture.
      if(S.stage!=="ARCHIVE"&&S.arrivalAt&&S.departureAt){
@@ -3624,15 +3895,15 @@ async function exportMissionArchive(){
    const expectedNames=[...(Array.isArray(S.terrainMedia)?S.terrainMedia:[]),
      ...(Array.isArray(S.passageHistory)?S.passageHistory.flatMap(p=>Array.isArray(p.media)?p.media:[]):[])];
    const actualNames=new Set(media.map(m=>String(m.name||"")));
-   const missing=relais23()?[...(S.passageHistory||[]).flatMap(p=>(p.media||[]).map(name=>({passage:Number(p.passage),name:String(name)}))),...(S.terrainMedia||[]).map(name=>({passage:Number(S.passage||1),name:String(name)}))]
+   const missing=modernArchive()?[...(S.passageHistory||[]).flatMap(p=>[...(p.media||[]).map(name=>({passage:Number(p.passage),name:String(name)})),...(presence15()?(p.prep?.docsStored||[]).map(name=>({passage:-Number(p.passage),name:String(name)})):[])]),...(S.terrainMedia||[]).map(name=>({passage:Number(S.passage||1),name:String(name)}))]
      .filter(x=>!media.some(m=>Number(m.passage||1)===x.passage&&m.name===x.name&&m.blob?.size>0&&(m.size==null||Number(m.size)===m.blob.size))).map(x=>"passage "+x.passage+" : "+x.name):
      [...new Set(expectedNames.map(String))].filter(n=>n&&!actualNames.has(n));
    if(missing.length)throw new Error("Pièces terrain manquantes sur cet appareil : "+missing.join(", ")+
      ". Ouvrez la PWA sur l'appareil ayant conservé ces fichiers avant d'exporter.");
    const used=new Map(),usedPaths=new Set();
    for(const r of media){
-     let base=relais23()?String(r.name||"fichier").replace(/[\\/:*?"<>|]+/g,"_").replace(/^\.+/,"_"):String(r.name||"fichier");
-     const nameKey=relais23()?String(r.passage||1)+"::"+base:base;
+     let base=modernArchive()?String(r.name||"fichier").replace(/[\\/:*?"<>|]+/g,"_").replace(/^\.+/,"_"):String(r.name||"fichier");
+     const nameKey=modernArchive()?String(r.passage||1)+"::"+base:base;
      const count=used.get(nameKey)||0;
      used.set(nameKey,count+1);
      if(count){
@@ -3640,8 +3911,8 @@ async function exportMissionArchive(){
        base=dot>0?base.slice(0,dot)+"_"+(count+1)+base.slice(dot):base+"_"+(count+1);
      }
      const passage=String(r.passage||1).padStart(2,"0");
-     const prefix="MEDIA/PASSAGE_"+passage+"/";
-     if(relais23()){const original=base;let suffix=1;while(usedPaths.has(prefix+base)){const dot=original.lastIndexOf(".");base=dot>0?original.slice(0,dot)+"_"+(++suffix)+original.slice(dot):original+"_"+(++suffix);}usedPaths.add(prefix+base);}
+     const prefix=presence15()&&Number(r.passage)<0?"PREPARATION/PASSAGE_"+String(-Number(r.passage)).padStart(2,"0")+"/":"MEDIA/PASSAGE_"+passage+"/";
+     if(modernArchive()){const original=base;let suffix=1;while(usedPaths.has(prefix+base)){const dot=original.lastIndexOf(".");base=dot>0?original.slice(0,dot)+"_"+(++suffix)+original.slice(dot):original+"_"+(++suffix);}usedPaths.add(prefix+base);}
      const ab=await r.blob.arrayBuffer();
      entries.push({name:prefix+base,data:new Uint8Array(ab)});
    }
@@ -3649,7 +3920,7 @@ async function exportMissionArchive(){
    if(!zip?.size)throw new Error("ZIP vide ou non généré");
    const filename=safeArchiveName(S.missionId)+".zip";
    const file=new File([zip],filename,{type:"application/zip"});
-   if(!relais23()){S.archiveExportAttemptAt=nowStamp();S.archiveVerifiedAt="";save();}
+   if(!modernArchive()){S.archiveExportAttemptAt=nowStamp();S.archiveVerifiedAt="";save();}
    if(navigator.canShare && navigator.share && navigator.canShare({files:[file]})){
      await navigator.share({
        files:[file],
@@ -3663,7 +3934,7 @@ async function exportMissionArchive(){
      setTimeout(()=>URL.revokeObjectURL(url),30000);
      alert("Le dossier ZIP a été préparé. Enregistrez-le dans iCloud Drive / CYRNEA / MISSIONS / "+(S.result?.contract==="RELAIS"?"RELAIS":"PRÉSENCE")+".");
    }
-   if(relais23()&&S.stage!=="ARCHIVE"){S.archiveExportAttemptAt=nowStamp();S.relaisArchiveSignature=relaisFinalArchiveSignature();save();}
+   if(modernArchive()&&S.stage!=="ARCHIVE"){S.archiveExportAttemptAt=nowStamp();S.relaisArchiveSignature=relaisFinalArchiveSignature();save();}
  }catch(e){
    if(e?.name!=="AbortError")alert("Export impossible : "+String(e?.message||e));
  }finally{
@@ -3676,6 +3947,7 @@ function nowStamp(){
   return `${pad2(n.getDate())}/${pad2(n.getMonth()+1)}/${n.getFullYear()} ${pad2(n.getHours())}:${pad2(n.getMinutes())}:${pad2(n.getSeconds())}`;
 }
 function markArrival(){
+ if(presence15()&&(S.paymentStatus!=="PAID_CONFIRMED"||!["CONFIRMED","CONFIRMED_AFTER_ALTERNATIVE"].includes(S.decisionStatus)||!S.presenceAccessChecked||!accessAllowed()||!keysReadyForTerrain()))return alert("Départ interdit : paiement, confirmation, accès et clés à vérifier.");
   captureTerrainDraft();
   if(!S.arrivalAt){S.arrivalEpochMs=Date.now();S.arrivalAt=nowStamp();}
   save();
@@ -3737,6 +4009,7 @@ function recordPassageSnapshot(){
    passage,date:S.date||"",slot:S.slot||"",arrivalAt:S.arrivalAt,departureAt:S.departureAt,
    facts:S.facts||"",incident:S.incident||"",media:Array.isArray(S.terrainMedia)?[...S.terrainMedia]:[],reportAnswers:Array.isArray(S.reportAnswers)?S.reportAnswers.map(x=>({...x})):[],
    overrun:S.overrun?.accepted?{...S.overrun}:null,
+   ...(presence15()?{prep:JSON.parse(JSON.stringify(S.prep||{})),keyCustody:JSON.parse(JSON.stringify(S.keyCustody||{})),accessPlan:JSON.parse(JSON.stringify(S.accessPlan||{}))}:{}),
    savedAt:nowStamp()
  });
  S.passageHistory=history;
@@ -3745,6 +4018,7 @@ function isIncludedMultiFollowUp(){
  return !!(S.result?.multi&&["SUIVRE","SUIVI DE PROJET - 2 PASSAGES","CONTINUITÉ PROJET"].includes(S.result?.mission));
 }
 function replanExpiredSuivrePassage(){
+ if(presence15Suivi()&&S.presenceFollowUp?.reference)return alert("Majoration déjà payée : régulariser son transfert ou remboursement avec le client avant de modifier le créneau.");
  if(!isIncludedMultiFollowUp())return alert("Non disponible pour cette mission.");
  const next=Number(S.passage||1)+1;
  S.multiSlots=(S.multiSlots||[]).filter(x=>Number(x.index)!==next);
@@ -3758,11 +4032,11 @@ function scheduleNextSuivrePassage(){
  if(S.paymentStatus!=="PAID_CONFIRMED"||!["CONFIRMED","CONFIRMED_AFTER_ALTERNATIVE"].includes(S.decisionStatus))
    return alert("La mission initiale doit être payée et confirmée avant un nouveau départ.");
  draw(`<div class="card"><h1>Programmer le passage ${next} — ${S.result?.contract==="PRÉSENCE ENTREPRISES"?"SUIVI DE PROJET":"SUIVRE"}</h1>
-   <div class="notice"><b>COMPRIS DANS LA FORMULE</b><br>Aucun nouveau paiement. Le prochain passage est une observation de la même situation et du même objet.</div>
+   <div class="notice"><b>COMPRIS DANS LA FORMULE</b><br>${presence15Suivi()?"Le prix de base du passage est inclus ; une éventuelle majoration sera convenue et réglée séparément.":"Aucun nouveau paiement."} Le prochain passage est une observation de la même situation et du même objet.</div>
    <div class="field"><label>Date souhaitée</label><input id="suivreNextDate" type="date" min="${todayLocalISO()}" value="${todayLocalISO()}"></div>
    ${timeDropdownHtml("suivreNextTime","")}
    <div class="warn"><b>AGENDA</b><br>Contrôler personnellement la disponibilité avant validation. Tout horaire futur peut être demandé ; contrôler l'agenda et confirmer personnellement.</div>
-   <button class="btn primary" onclick="confirmNextSuivrePassage()">CONFIRMER CE PASSAGE — SANS NOUVEAU PAIEMENT</button>
+   <button class="btn primary" onclick="confirmNextSuivrePassage()">${presence15Suivi()?"CONFIRMER CE PASSAGE ET SA MAJORATION ÉVENTUELLE":"CONFIRMER CE PASSAGE — SANS NOUVEAU PAIEMENT"}</button>
    <button class="btn ghost" onclick="restitution()">RETOUR</button>
  </div>`);
 }
@@ -3779,24 +4053,28 @@ function confirmNextSuivrePassage(){
  // Le passage déjà payé peut être convenu à toute heure, après accord personnel.
  const exists=(S.multiSlots||[]).some(p=>Number(p.index)===next);
  if(exists)return alert("Ce passage possède déjà un créneau : ne pas écraser une date enregistrée.");
- if(!confirm("Avez-vous vérifié votre agenda et accepté personnellement ce créneau pour le même dossier de suivi ? Aucun paiement supplémentaire ne sera créé."))return;
- const p={index:next,date,time,priority:false,evening:false,night:false,sunday:false,surcharge:0,label:"Standard — inclus dans la formule"};
+ if(!confirm("Avez-vous vérifié votre agenda et accepté personnellement ce créneau pour le même dossier de suivi ? "+(presence15Suivi()?"Vérifiez la majoration éventuelle.":"Aucun paiement supplémentaire ne sera créé.")))return;
+ let extra=0;
+ if(presence15Suivi()){try{extra=presence15SlotPrice(date,time,"suivi2").surcharge}catch(e){return alert(e.message)}if(extra){if(!confirm("Majoration distincte du second passage : "+extra+" € HT. Avez-vous obtenu l’accord exprès et contrôlé le règlement réel ?"))return;const ref=prompt("Référence de transaction de la majoration (distincte de la commande initiale)","");if(!ref||ref.trim().length<8||ref.trim()===S.paymentEvidence?.reference||ref.trim()===S.tallyReference)return alert("Preuve de règlement distincte requise.");S.presenceFollowUp={amountHT:extra,amountTTC:extra*1.2,reference:ref.trim(),checkedAt:nowStamp(),method:"ATTESTATION_OPERATEUR"};}}
+ const p={index:next,date,time,priority:false,evening:false,night:false,sunday:false,surcharge:extra,label:extra?"Majoration séparée attestée":"Standard — inclus dans la formule"};
  S.multiSlots=[...(S.multiSlots||[]),p].sort((a,b)=>Number(a.index)-Number(b.index));
  const draft=ensureMultiDraftState();draft[next]={active:true,date,time};S.multiDraft=draft;
  save();continueMultiAfterRestitution();
 }
 function continueMultiAfterRestitution(){
+ if(presence15()&&(!S.arrivalAt||!S.departureAt||S.paymentStatus!=="PAID_CONFIRMED"))return alert("Le passage précédent doit être payé, réalisé et terminé.");
  if(!saveReportAnswers())return;
   if(S.overrun?.accepted&&S.overrun.paymentStatus!=="PAID")
     return alert("Passage suivant bloqué : supplément du passage actuel non encore encaissé et vérifié.");
-  recordPassageSnapshot();
   const next=S.passage+1;
+  if(presence15Pair()&&next===2){const firstGive=S.presencePair.sequence==="remise_recuperation";if(firstGive?!keysFullyReturned():!S.keyCustody?.receivedAt)return alert("Tracer l’échange de clés avant le second passage.");}
+  recordPassageSnapshot();
   if(next>plannedPassageCount())return closeMission();
   const p=(S.multiSlots||[]).find(x=>x.index===next);
   if(!p){
     return draw(`<div class="card"><h1>Passage / jalon ${next} à programmer</h1>
       <div class="warn"><b>⚠️ ARRÊT NORMAL</b><br>Le prochain créneau n’est pas fixé. Aucun passage suivant ne peut être lancé sans date, heure, contrôle d’agenda et vérification des conditions applicables.</div>
-      <div class="notice">${isIncludedMultiFollowUp()?"Le passage restant est inclus dans le forfait déjà payé : programmer sa date sans nouveau paiement.":"Avant un nouveau jalon, vérifier les contraintes et la confirmation humaine."}</div>
+      <div class="notice">${isIncludedMultiFollowUp()?"Le passage restant est inclus dans le forfait déjà payé : programmer sa date ; pour PRÉSENCE V15, une majoration éventuelle doit être convenue et réglée séparément.":"Avant un nouveau jalon, vérifier les contraintes et la confirmation humaine."}</div>
       ${isIncludedMultiFollowUp()?`<button class="btn primary" onclick="scheduleNextSuivrePassage()">PROGRAMMER LE PASSAGE ${next} (DÉJÀ INCLUS)</button>`:""}
       <button class="btn ghost" onclick="archivePartialMulti()">CONSERVER LA MISSION EN COURS</button>
     </div>`);
@@ -3805,6 +4083,7 @@ function continueMultiAfterRestitution(){
  if(!validation.ok)return isIncludedMultiFollowUp()?draw(`<div class="card"><h1>Passage à reprogrammer</h1><div class="stop">${esc(validation.msg)}</div><button class="btn primary" onclick="replanExpiredSuivrePassage()">REPROGRAMMER CE PASSAGE</button><button class="btn ghost" onclick="archivePartialMulti()">CONSERVER EN COURS</button></div>`):alert("Prochain passage : "+validation.msg+" Conserver le dossier sans démarrer.");
   if(!["CONFIRMED","CONFIRMED_AFTER_ALTERNATIVE"].includes(S.decisionStatus))
     return alert("Prochain passage : confirmation humaine de la mission requise.");
+  if(presence15Pair()&&!confirm("Confirmez-vous personnellement le second rendez-vous avec son lieu exact, le temps de trajet et la personne désignée ?"))return;
   S.passage=next;
   S.date=p.date;
   S.slot=p.time;
@@ -3818,6 +4097,8 @@ function continueMultiAfterRestitution(){
   S.reportAnswers=[];
   S.clientReportPreparedAt="";
   S.clientReportSignature="";
+  if(presence15Pair()){const firstGive=S.presencePair.sequence==="remise_recuperation";S.city=presence15City(S.presencePair.commune2);S.prep={};S.presenceAccessChecked=false;if(firstGive){S.keyCustody={};S.accessPlan={};}else{S.accessPlan={...S.accessPlan,approved:false,keysAvailableConfirmed:false};}save();return preparationMission();}
+  if(presence15Suivi()){S.presenceAccessChecked=false;save();return preparationMission();}
   save();
   ready();
 }
@@ -3861,11 +4142,14 @@ function collectTerrain(){
 }
 
 function needsWaitGuard(){
+ if(presence15())return ["acces","logistique","remise","recuperation","remise_recuperation"].includes(S.result?.site_type);
   if(relais23()&&S.result?.mission==="VOIR RELAIS")return false;
   return ["ART","DEL","THIRD","KEY","BLOG"].includes(S.need);
 }
 
 function overrunRule(){
+ if(presence15()){const cfg=presence15Cfg();if(!cfg||S.result.site_type==="gestes")return {allowed:false,text:"GESTES SIMPLES : 1 h maximum ; accord distinct pour toute autre action."};const max=cfg.family==="logistics"?2:null;return {allowed:true,unit:40,base:"HT",max,label:"+40 € HT par tranche de 30 min commencée, même objet, accord exprès préalable"+(max?" ; 2 tranches maximum":"")};}
+
  if(relais23()&&S.result?.contract==="RELAIS")return S.result.mission==="RELAIS"?{allowed:true,unit:40,base:"TTC",max:2,label:"+40 € TTC par tranche de 30 min commencée, maximum 2 tranches, accord exprès préalable"}:{allowed:false,text:"Aucune prolongation de cette mission RELAIS V23 ; respecter la durée maximale. Tout passage supplémentaire SUIVRE nécessite un accord distinct."};
  const contract=String(S.result?.contract||"");
  const mission=String(S.result?.mission||"");
@@ -4107,6 +4391,7 @@ function markOverrunPaid(){
 }
 
 function extraMomentRule(){
+ if(presence15()){const type=S.result?.site_type;return S.departureAt&&S.paymentStatus==="PAID_CONFIRMED"&&(S.stage!=="ARCHIVE"||S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE")?(type==="suivi2"&&Number(S.passage)===2?{unit:149,base:"HT",name:"observation ciblée"}:type==="visite"?{unit:130,base:"HT",name:"complément de visite"}:null):null;}
  if(relais23Suivre())return Number(S.passage)===2&&S.paymentStatus!=="REFUNDED"&&S.departureAt&&(S.stage!=="ARCHIVE"||S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE")?{unit:99,base:"TTC",name:"observation ciblée"}:null;
  const m=baseMissionName(S.result?.mission||"");
  if(m==="SUIVRE") return S.result?.passages===2 && Number(S.passage)===2 ? {unit:200,base:"TTC",name:"observation"} : null;
@@ -4114,6 +4399,9 @@ function extraMomentRule(){
  return null;
 }
 function extraMomentInfo(){
+ if(presence15()){const r=extraMomentRule();if(!r)return;const archived=S.stage==="ARCHIVE";if(!archived&&!saveReportAnswers())return;
+ return draw('<div class="card"><h1>'+esc(r.name)+'</h1><div class="notice">'+r.unit+' € HT — 30 min, même situation et même lieu. Majoration éventuelle selon le créneau. Accord distinct, confirmation et paiement vérifiés avant intervention. Ne modifiez pas la commande initiale.</div><div class="row"><b>Référence initiale</b><span>'+esc(S.missionId)+'</span></div><button class="btn ghost" onclick="'+(archived?"backStep()":"restitution()")+'">RETOUR</button></div>');}
+
  if(relais23Suivre()){
    if(!extraMomentRule()||S.paymentStatus==="REFUNDED")return;
    const archived=S.stage==="ARCHIVE";
@@ -4267,7 +4555,7 @@ function clientReportText(){
  "Arrivée : "+(S.arrivalAt||"-"),"Départ : "+(S.departureAt||"-"),
  "","FAITS ET ACTIONS",S.facts||"-","","RESTITUTION SPÉCIFIQUE"];
  (S.reportAnswers||[]).forEach(x=>lines.push(x.question+" : "+x.answer));
- if(S.passageHistory?.length){lines.push("","PASSAGES ANTÉRIEURS");S.passageHistory.filter(p=>Number(p.passage)!==Number(S.passage)).forEach(p=>{lines.push("Passage "+p.passage+" — "+(p.date||"-")+" "+(p.slot||""),"Arrivée : "+(p.arrivalAt||"-")+" / Départ : "+(p.departureAt||"-"),"Faits : "+(p.facts||"-"),"Incident : "+(p.incident||"-"));if(relais23())lines.push("Pièces du passage : "+((p.media||[]).join(" ; ")||"Aucune"));(p.reportAnswers||[]).forEach(x=>lines.push(x.question+" : "+x.answer));});}
+ if(S.passageHistory?.length){lines.push("","PASSAGES ANTÉRIEURS");S.passageHistory.filter(p=>Number(p.passage)!==Number(S.passage)).forEach(p=>{lines.push("Passage "+p.passage+" — "+(p.date||"-")+" "+(p.slot||""),"Arrivée : "+(p.arrivalAt||"-")+" / Départ : "+(p.departureAt||"-"),"Faits : "+(p.facts||"-"),"Incident : "+(p.incident||"-"));if(modernArchive())lines.push("Pièces du passage : "+((p.media||[]).join(" ; ")||"Aucune"));if(presence15())lines.push("Lieu : "+(p.prep?.addr||"-"));(p.reportAnswers||[]).forEach(x=>lines.push(x.question+" : "+x.answer));});}
  lines.push("","INCIDENTS / LIMITES",S.incident||"Aucun",
  "","PIÈCES RÉFÉRENCÉES",...(S.terrainMedia?.length?S.terrainMedia:["Aucune"]),
  "","Restitution factuelle uniquement : ni diagnostic, ni réception de travaux, ni décision pour le client.");
@@ -4307,15 +4595,15 @@ function relaisReportPdf(text){
  return new Blob([out],{type:"application/pdf"});
 }
 function relaisFinalArchiveSignature(){
- return JSON.stringify([S.missionId,S.tallyReference,S.result,S.obj,S.city,S.prep,S.date,S.slot,S.multiSlots,S.finalStatus,S.paymentStatus,S.paymentEvidence,S.decisionStatus,S.restitutionSentAt,S.arrivalAt,S.departureAt,S.facts,S.incident,S.reportAnswers,S.passageHistory,S.terrainMedia,S.accessPlan,S.keyCustody,S.overrun]);
+ return JSON.stringify([S.missionId,S.tallyReference,S.result,S.obj,S.city,S.prep,S.date,S.slot,S.multiSlots,S.finalStatus,S.paymentStatus,S.paymentEvidence,S.decisionStatus,S.presenceFinancial,S.presencePair,S.presenceFollowUp,S.presenceAccessChecked,S.presenceSiteEvidence,S.restitutionSentAt,S.arrivalAt,S.departureAt,S.facts,S.incident,S.reportAnswers,S.passageHistory,S.terrainMedia,S.accessPlan,S.keyCustody,S.overrun]);
 }
 function downloadClientReport(){
  if(!saveReportAnswers())return;
- const blob=relais23()?relaisReportPdf(clientReportText()):new Blob([clientReportText()],{type:"text/plain;charset=utf-8"});
+ const blob=modernArchive()?relaisReportPdf(clientReportText()):new Blob([clientReportText()],{type:"text/plain;charset=utf-8"});
  const a=document.createElement("a"),u=URL.createObjectURL(blob);
- a.href=u;a.download=safeArchiveName(S.missionId)+"_COMPTE_RENDU_CLIENT"+(relais23()?".pdf":".txt");
+ a.href=u;a.download=safeArchiveName(S.missionId)+"_COMPTE_RENDU_CLIENT"+(modernArchive()?".pdf":".txt");
  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
- S.clientReportPreparedAt=nowStamp();S.clientReportSignature=JSON.stringify(S.reportAnswers);save();
+ S.clientReportPreparedAt=nowStamp();S.clientReportSignature=presence15()?clientReportText():JSON.stringify(S.reportAnswers);save();
 }
 
 function restitution(){
@@ -4332,7 +4620,7 @@ function restitution(){
  <div class="row"><b>Accord client</b><span>${esc(S.overrun.agreementMethod==="SMS"?"SMS reçu":"Accord téléphonique")} — ${esc(S.overrun.agreementAt||"-")}</span></div>
  <div class="row"><b>Supplément</b><span>${esc(S.overrun.paymentStatus==="PAID"?"RÉGLÉ":S.overrun.paymentStatus==="PENDING"?"À ENCAISSER":"À VÉRIFIER")}</span></div>`:""}
  <div class="row"><b>Médias / preuves</b><span>${S.terrainMedia.length?esc(S.terrainMedia.join(" • ")):"AUCUN FICHIER AJOUTÉ"}</span></div>
- <div class="neutral"><b>COMPLÉMENTS AU COMPTE RENDU</b><div class="muted">Saisissez uniquement les précisions non présentes dans les faits terrain. Si aucun complément n’est nécessaire, indiquez « Aucun complément » ; ne répétez pas les coches.</div>${reportQuestions().map((q,i)=>`<div class="field"><label>${esc(q)}</label><textarea id="reportAnswer${i}">${esc(S.reportAnswers?.[i]?.question===q?S.reportAnswers[i].answer:"")}</textarea></div>`).join("")}</div><button class="btn ghost" onclick="downloadClientReport()">TÉLÉCHARGER LE COMPTE RENDU CLIENT (${relais23()?".PDF":".TXT"})</button><div class="notice">Vérifier les pièces avant envoi. Le compte rendu client est distinct de l'archive interne.</div>
+ <div class="neutral"><b>COMPLÉMENTS AU COMPTE RENDU</b><div class="muted">Saisissez uniquement les précisions non présentes dans les faits terrain. Si aucun complément n’est nécessaire, indiquez « Aucun complément » ; ne répétez pas les coches.</div>${reportQuestions().map((q,i)=>`<div class="field"><label>${esc(q)}</label><textarea id="reportAnswer${i}">${esc(S.reportAnswers?.[i]?.question===q?S.reportAnswers[i].answer:"")}</textarea></div>`).join("")}</div><button class="btn ghost" onclick="downloadClientReport()">TÉLÉCHARGER LE COMPTE RENDU CLIENT (${modernArchive()?".PDF":".TXT"})</button><div class="notice">Vérifier les pièces avant envoi. Le compte rendu client est distinct de l'archive interne.</div>
  ${interim
    ? `<button class="btn primary" onclick="continueMultiAfterRestitution()">ENREGISTRER L’INTERMÉDIAIRE ET PRÉPARER LE PASSAGE ${S.passage+1}</button>`
    : `<button class="btn primary" onclick="closeMission()">VALIDER LA RESTITUTION FINALE</button>${extraMomentRule()&&!interim?`<button class="btn ghost" onclick="extraMomentInfo()" style="margin-top:10px">${S.result?.mission==="SUIVRE"?(relais23Suivre()?"PASSAGE SUPPLÉMENTAIRE (+99 € TTC)":S.result.contract==="RELAIS"&&S.relaisV21&&(S.result.isQuote||relaisCoverage(S.city)!=="INCLUS")?"OBSERVATION COMPLÉMENTAIRE — SUR DEVIS":"3e OBSERVATION FACULTATIVE (+200 €)"):"PASSAGE B2B SUPPLÉMENTAIRE À REQUALIFIER"}</button>`:""}`}
@@ -4383,7 +4671,7 @@ function finalizeArchive(){
  if(S.result?.multi&&S.paymentStatus!=="REFUNDED"&&Number(S.passage||1)<plannedPassageCount())
    return alert("Archivage impossible : les passages inclus dans la mission ne sont pas terminés.");
  if(!S.reportAnswers?.length || S.reportAnswers.some(x=>!x.answer))return alert("Compte rendu spécifique incomplet.");
-  if(!S.clientReportPreparedAt || S.clientReportSignature!==JSON.stringify(S.reportAnswers))return alert("Téléchargez à nouveau le compte rendu après toute modification.");
+  if(!S.clientReportPreparedAt || S.clientReportSignature!==(presence15()?clientReportText():JSON.stringify(S.reportAnswers)))return alert("Téléchargez à nouveau le compte rendu après toute modification.");
   if(!document.getElementById("reportSentChecked")?.checked)
    return alert("Archivage bloqué : confirmez d’abord l’envoi réel de la restitution au client. Le dossier peut rester actif.");
  const status=document.getElementById("fs")?.value||"";
@@ -4391,7 +4679,7 @@ function finalizeArchive(){
  if(S.overrun?.accepted && S.overrun.paymentStatus!=="PAID"){
    return alert("Supplément de prolongation non réglé. La mission ne peut pas être archivée définitivement tant que le paiement n’est pas confirmé.");
  }
- if(relais23()){S.archiveExportAttemptAt="";S.archiveVerifiedAt="";S.relaisArchiveSignature="";}
+ if(modernArchive()){S.archiveExportAttemptAt="";S.archiveVerifiedAt="";S.relaisArchiveSignature="";}
  S.restitutionSentAt=nowStamp();
  S.restitutionProofMode="ATTESTATION_OPERATEUR";
  S.finalStatus=document.getElementById("fs")?.value||S.finalStatus||"MISSION CLÔTURÉE";
@@ -4402,11 +4690,11 @@ function prepareArchiveBeforeClosure(){
 }
 function confirmArchiveSaved(){
  if(!S.archiveExportAttemptAt)return alert("Export ZIP non préparé : lancez l’export.");
- if(relais23()&&S.relaisArchiveSignature!==relaisFinalArchiveSignature())return alert("Dossier modifié depuis l’export : exportez à nouveau le ZIP.");
+ if(modernArchive()&&S.relaisArchiveSignature!==relaisFinalArchiveSignature())return alert("Dossier modifié depuis l’export : exportez à nouveau le ZIP.");
  if(!document.getElementById("archiveVerified")?.checked)return alert("Vérifiez la sauvegarde réelle du ZIP dans Fichiers / iCloud.");
  S.archiveVerifiedAt=nowStamp();S.archiveVerifiedBy="ATTESTATION_OPERATEUR";save();archive();
 }
-function relaisArchivedObservationNote(){if(relais23()&&S.result?.contract==="RELAIS"){if(relais23Suivre()&&extraMomentRule())return '<div class="notice"><b>PASSAGES SUPPLÉMENTAIRES SUIVRE</b><br>99 € TTC chacun, 30 minutes maximum, même situation et même lieu. Accord distinct préalable.<br><button class="btn ghost" onclick="extraMomentInfo()">PRÉPARER UN COMPLÉMENT</button></div>';return S.result.mission==="VOIR RELAIS"&&S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE"&&S.paymentStatus!=="REFUNDED"?'<div class="notice"><b>OBSERVATION COMPLÉMENTAIRE</b><br>Contacter RELAIS pour un tarif adapté avant accord distinct ; aucun supplément automatique.</div>':"";}if(!S.relaisV21||S.result?.contract!=="RELAIS"||S.result.mission!=="VOIR RELAIS"||S.finalStatus!=="MISSION RÉALISÉE ET CLÔTURÉE"||S.paymentStatus==="REFUNDED")return "";return S.result.isQuote||relaisCoverage(S.city)!=="INCLUS"?'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES</b><br>Sur devis préalable pour la même situation et le même lieu, en tenant compte des passages déjà réalisés et réglés. Aucun paiement automatique.</div>':'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES — MÊME SITUATION ET MÊME LIEU</b><br>Une observation : +230 € TTC (cumul 490 €). Deux observations : +430 € TTC (cumul 690 €). Accord et paiement distincts à vérifier avant toute nouvelle intervention ; aucun lien de paiement automatique pour ces compléments.</div>';}
+function relaisArchivedObservationNote(){if(presence15()){const r=extraMomentRule();return r?'<div class="notice">'+esc(r.name)+' : '+r.unit+' € HT (30 min), accord distinct préalable.<br><button class="btn ghost" onclick="extraMomentInfo()">PRÉPARER UN COMPLÉMENT</button></div>':"";}if(relais23()&&S.result?.contract==="RELAIS"){if(relais23Suivre()&&extraMomentRule())return '<div class="notice"><b>PASSAGES SUPPLÉMENTAIRES SUIVRE</b><br>99 € TTC chacun, 30 minutes maximum, même situation et même lieu. Accord distinct préalable.<br><button class="btn ghost" onclick="extraMomentInfo()">PRÉPARER UN COMPLÉMENT</button></div>';return S.result.mission==="VOIR RELAIS"&&S.finalStatus==="MISSION RÉALISÉE ET CLÔTURÉE"&&S.paymentStatus!=="REFUNDED"?'<div class="notice"><b>OBSERVATION COMPLÉMENTAIRE</b><br>Contacter RELAIS pour un tarif adapté avant accord distinct ; aucun supplément automatique.</div>':"";}if(!S.relaisV21||S.result?.contract!=="RELAIS"||S.result.mission!=="VOIR RELAIS"||S.finalStatus!=="MISSION RÉALISÉE ET CLÔTURÉE"||S.paymentStatus==="REFUNDED")return "";return S.result.isQuote||relaisCoverage(S.city)!=="INCLUS"?'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES</b><br>Sur devis préalable pour la même situation et le même lieu, en tenant compte des passages déjà réalisés et réglés. Aucun paiement automatique.</div>':'<div class="notice"><b>OBSERVATIONS COMPLÉMENTAIRES — MÊME SITUATION ET MÊME LIEU</b><br>Une observation : +230 € TTC (cumul 490 €). Deux observations : +430 € TTC (cumul 690 €). Accord et paiement distincts à vérifier avant toute nouvelle intervention ; aucun lien de paiement automatique pour ces compléments.</div>';}
 function archive(){if(S.paymentStatus!=="REFUNDED"&&!S.archiveVerifiedAt)return alert("Sauvegarde documentaire non attestée : archivage bloqué.");if(S.paymentStatus!=="REFUNDED"&&!S.restitutionSentAt)return alert("Restitution non attestée : archivage bloqué.");if(S.result?.multi&&S.paymentStatus!=="REFUNDED"&&Number(S.passage||1)<plannedPassageCount())return alert("⛔ Archiver uniquement après le dernier passage inclus.");if(S.overrun?.accepted&&S.overrun.paymentStatus!=="PAID")return alert("⛔ Archivage bloqué : supplément de prolongation non réglé.");if(!keysFullyReturned() && !(!S.keyCustody?.receivedAt && (S.paymentStatus==="REFUNDED" || String(S.finalStatus||"").startsWith("MISSION IMPOSSIBLE"))))return alert("⛔ Archive bloquée : clés reçues non restituées.");recordPassageSnapshot();setStage("ARCHIVE");save();const archivedId=activeMissionKey(S);if(archivedId){writeDeletedIds(loadDeletedIds().filter(x=>x!==archivedId));if(getSyncKey())syncCentralMissions({silent:true}).catch(()=>{})}const refunded=S.paymentStatus==="REFUNDED";draw(`<div class="card"><h1>${refunded?"Dossier remboursé et archivé":"Mission archivée"}</h1><div class="row"><b>Référence</b><span>${esc(S.missionId)}</span></div><div class="row"><b>Mission</b><span>${esc(b2bCommercialMissionName(S.result.mission))}</span></div><div class="row"><b>Statut</b><span>${esc(S.finalStatus)}</span></div>${S.overrun?.accepted?`<div class="row"><b>Prolongation</b><span>${esc(String(S.overrun.total))} € ${esc(S.overrun.base)} — ${esc(S.overrun.paymentStatus==="PAID"?"RÉGLÉ":"À SUIVRE")}</span></div>`:""}<div class="row"><b>Archive cible</b><span>iCloud Drive / CYRNEA / MISSIONS / ${esc(S.result.contract==="RELAIS"?"RELAIS":"PRÉSENCE")} / ${esc(S.missionId)}</span></div><div class="notice">${refunded?"Dossier arrêté après remboursement. Aucun départ terrain ne doit être effectué.":"Mission terminée : appel → préparation → terrain → restitution → clôture."}<br><br><b>Archivage :</b> la mission clôturée reste conservée dans la base centrale CYRNEA et n’apparaît plus dans les missions actives. L’archive iCloud reste le stockage documentaire de fond.</div>${relaisArchivedObservationNote()}<div class="toolbar"><button id="archiveExportBtn" class="btn primary" onclick="exportMissionArchive()">EXPORTER LE DOSSIER → FICHIERS / iCLOUD</button><button class="btn ghost" onclick="newMission()">NOUVELLE MISSION</button></div></div>`)}
 function recoverNewerStageViewState(){
  const baseId=activeMissionKey(S);
