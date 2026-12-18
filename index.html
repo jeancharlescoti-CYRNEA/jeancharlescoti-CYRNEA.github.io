@@ -159,6 +159,7 @@ function restoreView(snap){
  const stage=restored.stage||snap.status||S.stage;
  (restored.history||[]).forEach(x=>REACHED_STAGES.add(x));
  S={...restored,...S,stage};
+ if(stage==="QUALIFICATION"&&S.caller==="OWNER"&&!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady&&!snap.html.includes('id="c"')){S.relaisRevision="20261218";S.result=null;relais23Needs();save();return true;}
  syncReached();
  document.getElementById("app").innerHTML=snap.html;
  document.getElementById("status").textContent=stage;
