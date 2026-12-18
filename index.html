@@ -159,6 +159,7 @@ function restoreView(snap){
  const stage=restored.stage||snap.status||S.stage;
  (restored.history||[]).forEach(x=>REACHED_STAGES.add(x));
  S={...restored,...S,stage};
+ if(stage==="QUALIFICATION"&&S.caller==="OWNER"&&!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady&&!snap.html.includes('id="c"')){S.relaisRevision="20261218";S.result=null;relais23Needs();save();return true;}
  syncReached();
  document.getElementById("app").innerHTML=snap.html;
  document.getElementById("status").textContent=stage;
@@ -1066,7 +1067,7 @@ const RELAIS23_COMMON=["Porto-Vecchio","Sotta","Muratello","Trinité","Lecci","C
 const RELAIS23_EXTENDED=["Figari","Fautéa","Tarco"];
 const RELAIS23_CITIES=["Porto-Vecchio","Sotta","Figari","Muratello","Trinité","Lecci","Cala Rossa","Saint-Cyprien","Sainte-Lucie-de-Porto-Vecchio / Pinarello","Fautéa","Tarco"];
 const RELAIS23_B2B_CITY_OPTIONS="<option value=\"\">— Sélectionnez le lieu de mission —</option>\n<option value=\"Bonifacio\">Bonifacio</option>\n<option value=\"Figari\">Figari</option>\n<option value=\"Porto-Vecchio\">Porto-Vecchio</option>\n<option value=\"Lecci\">Lecci</option>\n<option value=\"Sainte-Lucie-de-Porto-Vecchio / Pinarello\">Sainte-Lucie-de-Porto-Vecchio / Pinarello</option>\n<option value=\"Tarco\">Tarco</option>\n<option value=\"Favone\">Favone</option>\n<option value=\"Sari-Solenzara\">Sari-Solenzara</option>\n<option value=\"Travo\">Travo</option>\n<option value=\"Ghisonaccia\">Ghisonaccia</option>\n<option value=\"Aléria\">Aléria</option>\n<option value=\"__OTHER__\">Ailleurs en Corse — sur devis</option>";
-function relais23(){return S.relaisRevision==="20261218" && S.caller!=="B2B" && (!S.result?.contract || S.result.contract==="RELAIS" || S.result.contract==="À DÉTERMINER")}
+function relais23(){return S.caller==="OWNER" && (S.relaisRevision==="20261218" || (!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady&&!S.result)) && (!S.result?.contract || S.result.contract==="RELAIS" || S.result.contract==="À DÉTERMINER")}
 function relais23Cfg(){return Object.prototype.hasOwnProperty.call(RELAIS23_CATALOG,S.result?.site_type)?RELAIS23_CATALOG[S.result.site_type]:null}
 function relais23Weather(){return relais23()&&S.result?.site_type==="meteo_voir"}
 function relais23Suivre(){return relais23()&&S.result?.site_type==="suivre"}
@@ -1173,6 +1174,7 @@ function needButton(v,name,goal,tag){
  return `<button class="${cls}" onclick="S.need='${v}';sub()"><span class="missionName">${esc(name)}</span><span class="missionGoal">${esc(goal)}</span></button>`;
 }
 function needs(){
+ if(S.caller==="OWNER"&&!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady){S.relaisRevision="20261218";S.result=null;}
  if(presence15())return presence15Needs();
  if(relais23())return relais23Needs();
  const coverage=S.caller==="B2B"?"":S.sectorRevision==="20261212"?(relaisLocalMap()[relaisCityKey(S.city)]?"INCLUS":relaisExtendedMap()[relaisCityKey(S.city)]?"EXTENDED":"DEVIS"):zoneCoverage();
@@ -1201,6 +1203,7 @@ const subs={
 };
 
 function sub(){
+ if(S.caller==="OWNER"&&!S.missionId&&!S.paymentEvidence&&!S.tallyIntentReady){S.relaisRevision="20261218";S.result=null;}
  if(presence15())return presence15Sub();
  if(relais23())return relais23Sub();
  if(S.caller==="OWNER" && S.need==="KEY_SINGLE"){
@@ -1656,7 +1659,7 @@ function normalizeTime4(v){
 }
 function timeDropdownHtml(baseId,onchangeFn="refreshCalendarConstraints()"){
  const isB2B=S.result?.contract==="PRÉSENCE ENTREPRISES";
- const hours=Array.from({length:24},(_,i)=>pad2(i));
+ const hours=Array.from({length:isB2B?24:11},(_,i)=>pad2(i+(isB2B?0:8)));
  const hoursNote=isB2B?"Demande B2B à toute heure, sans confirmation automatique ; les horaires particuliers restent soumis aux CGS.":"RELAIS : commande en ligne du lundi au samedi, hors jours fériés, de 08 h 00 à 18 h 45. Autres horaires : contact direct et accord préalable.";
 
   const minutes=["00","15","30","45"];
@@ -1711,7 +1714,7 @@ function multiDateDropdownHtml(id){
     d.setDate(start.getDate()+n);
     const iso=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
     const label=`${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()}`;
-    values.push({iso,label});
+    if(S.result?.contract!=="RELAIS"||relaisOnlineSlotAllowed(iso,"08:00"))values.push({iso,label});
   }
   return `<div class="field"><label>Date</label>
     <select id="${id}" onchange="setMultiField(Number(String('${id}').replace('d','')),'date',this.value)">
@@ -1722,8 +1725,9 @@ function multiDateDropdownHtml(id){
 }
 
 function multiTimeDropdownHtml(baseId){
- const startHour=0,endHour=23;
- const note="Demande possible à toute heure. Forfait fixe et confirmation humaine.";
+ const isRelais=S.result?.contract==="RELAIS";
+ const startHour=isRelais?8:0,endHour=isRelais?18:23;
+ const note=isRelais?"RELAIS : du lundi au samedi hors jours fériés, 08 h–18 h 45. Autres horaires : contact direct.":"Demande possible à toute heure. Forfait fixe et confirmation humaine.";
 
   const values=[];
   for(let h=startHour;h<=endHour;h++){
@@ -1783,6 +1787,7 @@ function refreshTimeDropdownAvailability(dateId,baseId){
   const next=nextQuarterInfo();
 
   let visibleHours=allHours.slice();
+  if(S.result?.contract==="RELAIS"&&selectedDate&&!relaisOnlineSlotAllowed(selectedDate,"08:00"))visibleHours=[];
   if(selectedDate===today){
     if(next.date!==today){
       visibleHours=[];
@@ -1973,6 +1978,11 @@ function refreshCalendarConstraints(){
     // Cela évite qu'une valeur visuellement sélectionnée soit perdue dans le DOM.
     const multiJalon=["sl1","sl2","sl3"].includes(tId);
     if(!multiJalon) refreshTimeDropdownAvailability(dId,tId);
+    else if(S.result?.contract==="RELAIS"&&t.tagName==="SELECT"){
+      const valid=!!d.value&&relaisOnlineSlotAllowed(d.value,"08:00");
+      for(const o of Array.from(t.options)){if(o.value)o.disabled=!valid||!validateFutureSlot(d.value,o.value).ok;}
+      if(t.value&&(!valid||!validateFutureSlot(d.value,t.value).ok||!relaisOnlineSlotAllowed(d.value,t.value)))t.value="";
+    }
     setAutoConstraint(prefix,dId,tId);
   });
 }
@@ -2246,7 +2256,7 @@ function showManualSlotReview(){
   if(!central.ok) return alert(central.msg);
 
   draw(`<div class="card"><h1>Vérification du créneau</h1>
-    <div class="warn"><b>AGENDA — CONTRÔLE MANUEL OBLIGATOIRE</b>La PWA ne connaît pas les occupations de l’agenda central : elle valide seulement la date et l’heure. Contrôlez personnellement que ce créneau est libre dans votre agenda avant de continuer. Cela ne confirme pas automatiquement la mission auprès du client.</div>
+    <div class="warn"><b>AGENDA — CONTRÔLE MANUEL OBLIGATOIRE</b> La PWA ne connaît pas les occupations de l’agenda central : elle valide seulement la date et l’heure. Contrôlez personnellement que ce créneau est libre dans votre agenda avant de continuer. Cela ne confirme pas automatiquement la mission auprès du client.</div>
     <div class="row"><b>Date</b><span>${esc(S.date)}</span></div>
     <div class="row"><b>Heure</b><span>${esc(displayTime4(S.slot))}</span></div>
     <div class="row"><b>Mission</b><span>${esc(b2bCommercialMissionName(S.result.mission))}</span></div>
@@ -2277,7 +2287,7 @@ function showManualMultiReview(){
   if(!central.ok) return alert(central.msg);
 
   draw(`<div class="card"><h1>Vérification des créneaux connus</h1>
-    <div class="warn"><b>AGENDA — CONTRÔLE MANUEL OBLIGATOIRE</b>La PWA ne détecte pas les conflits avec l’agenda central. Contrôlez chaque jalon connu et conservez les jalons non datés à programmer plus tard.</div>
+    <div class="warn"><b>AGENDA — CONTRÔLE MANUEL OBLIGATOIRE</b> La PWA ne détecte pas les conflits avec l’agenda central. Contrôlez chaque jalon connu et conservez les jalons non datés à programmer plus tard.</div>
     ${multiPassageRows()}
     ${priceRows()}
     <label class="check"><input type="checkbox" id="agendaMultiChecked"><span>J’ai vérifié dans l’agenda CYRNEA la disponibilité de tous les jalons datés.</span></label>
@@ -2348,7 +2358,7 @@ function slot(){
 
    ${(plannedPassageCount()===2)?"":`<button id="add_jalon_3" class="btn ghost hidden" onclick="toggleMultiJalon(3)">+ AJOUTER LE JALON 3 SI SA DATE EST CONNUE</button>${jalonBlock(3,true)}`}
 
-   <div class="notice">${isB2B?"Les autres jalons sont à convenir ultérieurement, sans supplément automatique du forfait.":"Les autres passages restent compris dans le prix choisi et seront convenus ultérieurement."}</div>
+   ${relais23Suivre()?"":`<div class="notice">${isB2B?"Les autres jalons sont à convenir ultérieurement, sans supplément automatique du forfait.":"Les autres passages restent compris dans le prix choisi et seront convenus ultérieurement."}</div>`}
    <button class="btn primary" onclick="multiPassagePricing()">VÉRIFIER DISPONIBILITÉ ET TARIF</button>
    </div>`);
    setTimeout(()=>{restoreMultiDraftToDom();startCalendarTicker()},0);
