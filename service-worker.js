@@ -1,4 +1,4 @@
-const CACHE='cyrnea-assistant-20261218-relais-v23-presence-v15-r4';
+const CACHE='cyrnea-assistant-20261218-relais-v23-presence-v15-r5';
 const ASSETS=['./index.html','./terrain-clock.js','./change-inbox.js','./h2-integration.js','./manifest.webmanifest','./icons/icon-192.png'];
 
 self.addEventListener('install',event=>{
