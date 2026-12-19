@@ -1,5 +1,5 @@
-const CACHE='cyrnea-assistant-20261218-relais-v23-presence-v15-r5';
-const ASSETS=['./index.html','./terrain-clock.js','./change-inbox.js','./h2-integration.js','./manifest.webmanifest','./icons/icon-192.png'];
+const CACHE='cyrnea-assistant-20261219-b2b-admin-v1';
+const ASSETS=['./index.html','./b2b-admin.js','./terrain-clock.js','./change-inbox.js','./h2-integration.js','./manifest.webmanifest','./icons/icon-192.png'];
 
 self.addEventListener('install',event=>{
   event.waitUntil(
