@@ -18,6 +18,18 @@ function money(value){
  const n=Number(value);
  return Number.isFinite(n)?n.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €":"À vérifier";
 }
+function missionLabel(value){
+ const raw=String(value||"").trim();
+ return raw.replace(/\s*[-–—]\s*\d[\d \u00a0\u202f]*(?:[.,]\d{1,2})?\s*€\s*HT\s*$/i,"").trim()||"Mission à préciser";
+}
+function companyLabel(value){
+ const raw=String(value||"").trim();
+ return raw.length<2?"Société à identifier":raw;
+}
+function companyWarning(value){
+ const raw=String(value||"").trim();
+ return raw.length<2?' <span style="font-size:12px;color:#865d20;font-weight:600">· Dénomination Tally à vérifier'+(raw?' ('+esc(raw)+')':'')+'</span>':"";
+}
 function statusColor(st){
  return st==="RECEIVED_BANK"?"#245c41":st==="REFUSED"?"#9b3030":st==="TRANSFER"?"#955e13":"#314458";
 }
@@ -32,7 +44,7 @@ function adminStart(){
  (entries.length?'<div class="choices">'+entries.map(([id,s])=>{
    const a=s.adminB2B;
    return '<button class="choice" onclick="cyrneaB2BOpen('+safeArg(id)+')">'+
-   '<span class="missionName">'+esc(a.company||"Société non renseignée")+' — '+esc(a.mission||"Mission à préciser")+'</span>'+
+   '<span class="missionName">'+esc(companyLabel(a.company))+' — '+esc(missionLabel(a.mission))+'</span>'+
    '<span class="missionGoal"><span style="color:'+statusColor(a.status)+';font-weight:700">'+esc(LABELS[a.status]||"À examiner")+'</span> · '+esc(money(a.ht))+' HT'+
    (a.schedule?' · '+esc(a.schedule):'')+'</span>'+
    '<span style="display:block;margin-top:5px;font-size:12px;opacity:.72;overflow-wrap:anywhere">Réf. '+esc(a.reference||id)+'</span></button>';
@@ -73,8 +85,8 @@ function adminOpen(id){
  const amountHt=money(a.ht),amountTtc=money(a.ttc),vat=money(Number(a.ttc)-Number(a.ht));
  const status=LABELS[a.status]||"À examiner";
  draw('<div class="card"><h1>COMMANDE PROFESSIONNELLE</h1>'+
- '<h2 style="margin:12px 0 4px;font-size:23px">'+esc(a.company||"Société non renseignée")+'</h2>'+
- '<p style="font-size:17px;margin:6px 0 12px">'+esc(a.mission||"Mission à préciser")+'</p>'+
+ '<h2 style="margin:12px 0 4px;font-size:23px">'+esc(companyLabel(a.company))+'</h2>'+companyWarning(a.company)+
+ '<p style="font-size:17px;margin:6px 0 12px">'+esc(missionLabel(a.mission))+'</p>'+
  '<p style="font-size:12px;color:#59635c;overflow-wrap:anywhere">Référence Tally : '+esc(a.reference)+'</p>'+
  '<div style="margin:16px 0;padding:16px;border:1px solid #d6ddd8;border-radius:12px">'+
  '<div style="display:flex;justify-content:space-between;gap:12px"><span>Montant HT</span><strong>'+esc(amountHt)+'</strong></div>'+
