@@ -18,8 +18,8 @@ function adminStart(){
  const m=loadActiveMissionMap();
  const entries=Object.entries(m).filter(([id,s])=>s?.adminB2B).sort((a,b)=>String(b[1].adminB2B.updatedAt).localeCompare(String(a[1].adminB2B.updatedAt)));
  setStage("ACCUEIL");
- draw('<div class="card"><h1>COMMANDES PROFESSIONNELLES</h1><p class="neutral">Suivi manuel des demandes facture/virement. Ne prouve aucun paiement Stripe/PayPal. Ne transmet aucun RIB.</p>'+
- '<div class="choices">'+entries.map(([id,s])=>'<button class="choice" onclick="cyrneaB2BOpen('+JSON.stringify(id).replace(/"/g,"&quot;")+')"><span class="missionName">'+esc(s.adminB2B.reference)+' — '+esc(s.adminB2B.company)+'</span><span class="missionGoal">'+esc(s.adminB2B.mission)+' · '+esc(LABELS[s.adminB2B.status]||"À examiner")+'</span></button>').join('')+'</div>'+
+ draw('<div class="card"><h1>COMMANDES PROFESSIONNELLES</h1><p class="neutral">Demandes importées depuis Tally par Cloudflare après synchronisation, ou ajoutées manuellement en secours. Aucun paiement Stripe/PayPal n’est attesté ici. Aucun RIB stocké.</p>'+
+ '<button class="btn" onclick="cyrneaB2BRefresh()">Actualiser les demandes depuis Cloudflare</button>'+ '<div class="choices">'+entries.map(([id,s])=>'<button class="choice" onclick="cyrneaB2BOpen('+JSON.stringify(id).replace(/"/g,"&quot;")+')"><span class="missionName">'+esc(s.adminB2B.reference)+' — '+esc(s.adminB2B.company)+'</span><span class="missionGoal">'+esc(s.adminB2B.mission)+' · '+esc(LABELS[s.adminB2B.status]||"À examiner")+'</span></button>').join('')+'</div>'+
  '<div class="guideTitle">AJOUTER UNE DEMANDE APRÈS VÉRIFICATION DU MAIL TALLY</div>'+
  '<label>Référence Tally D-… <input id="b2b_ref" autocomplete="off"></label>'+
  '<label>Société <input id="b2b_company"></label>'+
@@ -29,6 +29,10 @@ function adminStart(){
  '<label>Créneau demandé <input id="b2b_schedule" placeholder="AAAA-MM-JJ HH:MM"></label>'+
  '<button class="btn" onclick="cyrneaB2BCreate()">Enregistrer dans le suivi — sans confirmer</button> '+
  '<button class="btn ghost" onclick="home()">Retour</button></div>');
+}
+async function adminRefresh(){
+ if(!getSyncKey())return alert("Configurer la clé de synchronisation CYRNEA avant de charger les demandes.");
+ try{await syncCentralMissions({silent:true});adminStart();}catch(e){alert("Synchronisation impossible : "+String(e.message||e));}
 }
 function adminCreate(){
  const reference=v("b2b_ref").toUpperCase(),company=v("b2b_company"),mission=v("b2b_mission"),ht=Number(v("b2b_ht").replace(",",".")),email=v("b2b_email"),schedule=v("b2b_schedule");
@@ -61,5 +65,5 @@ function adminUpdate(ref){
  // Ne jamais passer paymentStatus à PAID ni créer une facture.
  write(st);adminOpen(ref);
 }
-window.cyrneaB2BStart=adminStart;window.cyrneaB2BCreate=adminCreate;window.cyrneaB2BOpen=adminOpen;window.cyrneaB2BUpdate=adminUpdate;
+window.cyrneaB2BRefresh=adminRefresh;window.cyrneaB2BStart=adminStart;window.cyrneaB2BCreate=adminCreate;window.cyrneaB2BOpen=adminOpen;window.cyrneaB2BUpdate=adminUpdate;
 })();
