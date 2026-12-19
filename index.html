@@ -573,7 +573,7 @@ function home(remember=true){
  ${active.length?`<div class="guideTitle">MISSIONS ACTIVES — ${active.length}</div><div class="choices">${cards}</div>`:`<div class="neutral">Aucune mission active enregistrée.</div>`}
  <div class="grid" style="margin-top:10px">
    <button class="choice" onclick="newMission()"><span class="missionName">NOUVELLE MISSION</span><span class="missionGoal">Créer un nouveau dossier sans supprimer les missions actives.</span></button>
-   <button class="choice" onclick="importPresencePaid()"><span class="missionName">IMPORTER UNE COMMANDE PRÉSENCE RÉGLÉE</span><span class="missionGoal">Référence du site ; aucun nouveau paiement.</span></button><button class="choice" onclick="S.mode='CALLBACK';callback()"><span class="missionName">NOTER UN RAPPEL</span><span class="missionGoal">Nom, téléphone et motif en quelques secondes.</span></button>
+   <button class="choice" onclick="cyrneaB2BStart()"><span class="missionName">COMMANDES PROFESSIONNELLES — FACTURE / VIREMENT</span><span class="missionGoal">Registre administratif, accord et suivi manuel du règlement (aucun paiement automatique).</span></button><button class="choice" onclick="importPresencePaid()"><span class="missionName">IMPORTER UNE COMMANDE PRÉSENCE RÉGLÉE</span><span class="missionGoal">Référence du site ; aucun nouveau paiement.</span></button><button class="choice" onclick="S.mode='CALLBACK';callback()"><span class="missionName">NOTER UN RAPPEL</span><span class="missionGoal">Nom, téléphone et motif en quelques secondes.</span></button>
  </div>
  <div style="margin-top:12px"><button type="button" class="choice" style="width:100%;display:block;cursor:pointer" onclick="archivedMissions();return false;"><span class="missionName">MISSIONS ARCHIVÉES — ${archived.length}</span><span class="missionGoal">Consulter les dossiers clôturés conservés dans la base centrale.</span></button></div>
  <div style="margin-top:12px"><button type="button" class="choice" style="width:100%;display:block;cursor:pointer" onclick="openChangeRequests()"><span class="missionName">MODIFICATIONS DEMANDÉES AVANT PAIEMENT</span><span class="missionGoal">Demandes clients à requalifier, distinctes des missions confirmées.</span></button></div>
@@ -4797,6 +4797,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   });
 }
 </script>
+<script src="b2b-admin.js" defer></script>
 </body>
 </html>
 <!-- CYRNEA Pages redeploy 2026-10-05 -->
