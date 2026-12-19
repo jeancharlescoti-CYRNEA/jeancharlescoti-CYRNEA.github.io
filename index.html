@@ -301,6 +301,7 @@ function archivedMissionList(){
    .sort((a,b)=>(Number(b.state._localUpdatedAt||0)-Number(a.state._localUpdatedAt||0)) || String(b.state.date||"").localeCompare(String(a.state.date||"")));
 }
 function activeMissionStatus(st){
+ if(st.adminB2B)return "B2B — "+({RECEIVED:"À EXAMINER",APPROVED:"ACCORD DONNÉ",TRANSFER:"EN ATTENTE DE VIREMENT",RECEIVED_BANK:"VIREMENT CONSTATÉ",DEFERRED:"DÉLAI DE PAIEMENT ACCORDÉ",REFUSED:"REFUSÉE"}[st.adminB2B.status]||"SUIVI ADMINISTRATIF");
  if(st.result?.contract==="RELAIS"&&st.result.status==="DEVIS PRÉALABLE")return "DEMANDE DE DEVIS — SANS PAIEMENT";
  if(st.overrun?.accepted && st.overrun.paymentStatus!=="PAID")return "SUPPLÉMENT À ENCAISSER";
  if(st.paymentStatus==="PAID_PENDING_CONFIRMATION")return "PAIEMENT ATTESTÉ MANUELLEMENT — CRÉNEAU À CONFIRMER";
@@ -564,8 +565,8 @@ function home(remember=true){
    const when=[state.date||"",displayTime4(state.slot||"")].filter(Boolean).join(" · ");
    const amount=state.result?.price||"";
    return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:8px;align-items:stretch;width:100%">
-     <button class="choice presence" style="min-width:0;width:100%" onclick="resumeStoredMission('${esc(id)}')"><span class="missionName">${esc(b2bCommercialMissionName(state.result?.mission||"Mission en cours"))} — ${esc(state.name||"Client")}</span><span class="missionGoal">${esc(activeMissionStatus(state))}${when?" · "+esc(when):""}${amount?" · "+esc(amount):""}</span></button>
-     <button class="btn ghost" style="width:42px;min-width:42px;padding:0;font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center" title="Supprimer cette mission active" aria-label="Supprimer cette mission active" onclick="deleteActiveMission('${esc(id)}')">×</button>
+     <button class="choice presence" style="min-width:0;width:100%" onclick="${state.adminB2B ? `cyrneaB2BOpen(&quot;${esc(id)}&quot;)` : `resumeStoredMission(\'${esc(id)}\')`}"><span class="missionName">${esc(b2bCommercialMissionName(state.result?.mission||"Mission en cours"))} — ${esc(state.name||"Client")}</span><span class="missionGoal">${esc(activeMissionStatus(state))}${when?" · "+esc(when):""}${amount?" · "+esc(amount):""}</span></button>
+     ${state.adminB2B ? `<span title="Dossier administratif conservé" style="width:42px;display:flex;align-items:center;justify-content:center;color:#607166">●</span>` : `<button class="btn ghost" style="width:42px;min-width:42px;padding:0;font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center" title="Supprimer cette mission active" aria-label="Supprimer cette mission active" onclick="deleteActiveMission(\'${esc(id)}\')">×</button>`}
    </div>`;
  }).join("");
  draw(`<div class="card"><h1>CYRNEA ASSISTANT</h1>
@@ -573,7 +574,7 @@ function home(remember=true){
  ${active.length?`<div class="guideTitle">MISSIONS ACTIVES — ${active.length}</div><div class="choices">${cards}</div>`:`<div class="neutral">Aucune mission active enregistrée.</div>`}
  <div class="grid" style="margin-top:10px">
    <button class="choice" onclick="newMission()"><span class="missionName">NOUVELLE MISSION</span><span class="missionGoal">Créer un nouveau dossier sans supprimer les missions actives.</span></button>
-   <button class="choice" onclick="importPresencePaid()"><span class="missionName">IMPORTER UNE COMMANDE PRÉSENCE RÉGLÉE</span><span class="missionGoal">Référence du site ; aucun nouveau paiement.</span></button><button class="choice" onclick="S.mode='CALLBACK';callback()"><span class="missionName">NOTER UN RAPPEL</span><span class="missionGoal">Nom, téléphone et motif en quelques secondes.</span></button>
+   <button class="choice" onclick="cyrneaB2BStart()"><span class="missionName">COMMANDES PROFESSIONNELLES — FACTURE / VIREMENT</span><span class="missionGoal">Registre administratif, accord et suivi manuel du règlement (aucun paiement automatique).</span></button><button class="choice" onclick="importPresencePaid()"><span class="missionName">IMPORTER UNE COMMANDE PRÉSENCE RÉGLÉE</span><span class="missionGoal">Référence du site ; aucun nouveau paiement.</span></button><button class="choice" onclick="S.mode='CALLBACK';callback()"><span class="missionName">NOTER UN RAPPEL</span><span class="missionGoal">Nom, téléphone et motif en quelques secondes.</span></button>
  </div>
  <div style="margin-top:12px"><button type="button" class="choice" style="width:100%;display:block;cursor:pointer" onclick="archivedMissions();return false;"><span class="missionName">MISSIONS ARCHIVÉES — ${archived.length}</span><span class="missionGoal">Consulter les dossiers clôturés conservés dans la base centrale.</span></button></div>
  <div style="margin-top:12px"><button type="button" class="choice" style="width:100%;display:block;cursor:pointer" onclick="openChangeRequests()"><span class="missionName">MODIFICATIONS DEMANDÉES AVANT PAIEMENT</span><span class="missionGoal">Demandes clients à requalifier, distinctes des missions confirmées.</span></button></div>
@@ -4797,6 +4798,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   });
 }
 </script>
+<script src="b2b-admin.js" defer></script>
 </body>
 </html>
 <!-- CYRNEA Pages redeploy 2026-10-05 -->
