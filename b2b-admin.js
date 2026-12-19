@@ -34,7 +34,7 @@ async function adminRefresh(){
  if(!getSyncKey())return alert("Configurer la clé de synchronisation CYRNEA avant de charger les demandes.");
  try{await syncCentralMissions({silent:true});adminStart();}catch(e){alert("Synchronisation impossible : "+String(e.message||e));}
 }
-function adminCreate(){
+async function adminCreate(){
  const reference=v("b2b_ref").toUpperCase(),company=v("b2b_company"),mission=v("b2b_mission"),ht=Number(v("b2b_ht").replace(",",".")),email=v("b2b_email"),schedule=v("b2b_schedule");
  if(!validatedReference(reference)||!company||!mission||!Number.isFinite(ht)||ht<=0||!email) return alert("Référence Tally valide, société, mission, montant HT positif et e-mail nécessaires.");
  const map=loadActiveMissionMap();
@@ -43,7 +43,9 @@ function adminCreate(){
  const st={stage:"RÉSERVATION",history:["ACCUEIL","RÉSERVATION"],mode:"FULL",universe:"B2B",caller:"B2B",name:company,email,phone:"",date:schedule.slice(0,10),slot:schedule.slice(11,16),draftKey:reference,missionId:"",tallyReference:reference,
    result:{contract:"PRÉSENCE ENTREPRISES",mission,price:ht.toFixed(2)+" € HT",status:"DEMANDE ADMINISTRATIVE — NON PAYÉE"},paymentStatus:"B2B_APPROVAL_PENDING",paymentState:"",acceptedSlot:false,prep:{},terrainMedia:[],multiSlots:[],availability:{},overrun:null,
    adminB2B:{reference,company,mission,ht,ttc:Math.round(ht*120)/100,email,schedule,status:"RECEIVED",updatedAt:now,events:[{at:now,action:"Demande saisie manuellement depuis Tally"}]}};
- write(st);adminOpen(reference);
+ write(st);
+ try{if(getSyncKey())await syncCentralMissions({silent:true});}catch(e){alert('Demande sauvegardée sur cet appareil, mais synchronisation indisponible : '+String(e.message||e)+'. Réessayer avec « Actualiser les demandes ».');}
+ adminOpen(reference);
 }
 function adminOpen(id){
  const st=loadActiveMissionMap()[id]||Object.values(loadActiveMissionMap()).find(x=>x?.adminB2B?.reference===id);if(!st?.adminB2B)return alert("Dossier administratif introuvable.");
@@ -56,14 +58,16 @@ function adminOpen(id){
  '<button class="btn ghost" onclick="cyrneaB2BStart()">Retour aux commandes</button>'+
  '<div class="guideTitle">HISTORIQUE</div>'+a.events.map(x=>'<p class="note">'+esc(x.at)+' — '+esc(x.action)+'</p>').join('')+'</div>');
 }
-function adminUpdate(ref){
+async function adminUpdate(ref){
  const map=loadActiveMissionMap(), id=Object.keys(map).find(id=>map[id]?.adminB2B?.reference===ref);if(!id)return alert("Dossier introuvable");
  const st=map[id],next=v("b2b_next"),note=v("b2b_note");if(!LABELS[next])return;
  if(next==="RECEIVED_BANK"&&!confirm("Confirmez-vous avoir PERSONNELLEMENT constaté le virement crédité sur le compte bancaire ?"))return;
  if(next==="DEFERRED"&&!confirm("Confirmez-vous avoir EXPRESSÉMENT accordé un paiement différé à cette entreprise ?"))return;
  const now=new Date().toISOString();st.adminB2B.status=next;st.adminB2B.updatedAt=now;st.adminB2B.events.push({at:now,action:LABELS[next]+(note?" — "+note:"")});
  // Ne jamais passer paymentStatus à PAID ni créer une facture.
- write(st);adminOpen(ref);
+ write(st);
+ try{if(getSyncKey())await syncCentralMissions({silent:true});}catch(e){alert('Décision enregistrée sur cet appareil, mais synchronisation indisponible : '+String(e.message||e)+'. Réessayer avec « Actualiser les demandes ».');}
+ adminOpen(ref);
 }
 window.cyrneaB2BRefresh=adminRefresh;window.cyrneaB2BStart=adminStart;window.cyrneaB2BCreate=adminCreate;window.cyrneaB2BOpen=adminOpen;window.cyrneaB2BUpdate=adminUpdate;
 })();
