@@ -1,4 +1,4 @@
-const CACHE='cyrnea-assistant-20261219-b2b-admin-ux-v2';
+const CACHE='cyrnea-assistant-20261219-b2b-admin-ux-v3';
 const ASSETS=['./index.html','./b2b-admin.js','./terrain-clock.js','./change-inbox.js','./h2-integration.js','./manifest.webmanifest','./icons/icon-192.png'];
 
 self.addEventListener('install',event=>{
